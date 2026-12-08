@@ -1,0 +1,34 @@
+{
+    "version": 1,
+    "excludeLodsFromVanillaDepth": true,
+    "deferedTranslucentRendering": true,
+    "opaqueDrawBuffers": [0, 1, 2, 3, 4, 13],
+    "translucentDrawBuffers": [0, 2, 4],
+    "blending": {
+        "0": "SRC_ALPHA ONE_MINUS_SRC_ALPHA ZERO ONE",
+        "1": "SRC_ALPHA ONE_MINUS_SRC_ALPHA SRC_ALPHA ONE_MINUS_SRC_ALPHA",
+        "2": "SRC_ALPHA ONE_MINUS_SRC_ALPHA SRC_ALPHA ONE_MINUS_SRC_ALPHA"
+    },
+    "uniforms": [
+        "vxModelView",
+        "vxProjInv",
+        "vxRenderDistance",
+        "gbufferModelViewInverse",
+        "sunPosition",
+        "moonPosition",
+        "sunAngle",
+        "rainStrength",
+        "thunderStrength",
+        "eyeBrightnessSmooth",
+        "fogColor",
+        "far",
+        "viewWidth",
+        "viewHeight",
+        "fogStart",
+        "fogEnd"
+    ],
+    "samplers": {},
+    "ssbos": {
+        "2": "{ vec4 vvAirAlbedoExt; vec4 vvAirPhase; vec4 vvWaterFogColEnd; vec4 vvBiomeColorGrade; vec4 vvBiomeSkyAmbient; vec4 vvSkyZenithRay; vec4 vvSkyHorizonMie; vec4 vvSkyBlendStops; vec4 vvSkyMisc; vec4 vvSunColIllum; vec4 vvMoonColIllum; }"
+    }
+}

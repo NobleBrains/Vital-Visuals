@@ -1,0 +1,28 @@
+profile.HIGH=High (1:1 Bedrock)
+profile.STEAM_DECK=Steam Deck (60 FPS)
+profile.FAST=Fast (90 FPS / Low Power)
+profile.comment=High: 1:1 Vibrant Visuals reference. Steam Deck: optimized for 800p 60 FPS on Steam Deck OLED. Fast: max FPS without water SSR.
+
+option.shadowMapResolution=Shadow Resolution
+option.shadowDistance=Shadow Distance
+option.VV_SSR_ENABLED=Water Reflections (SSR)
+option.VV_SSR_STEPS=SSR Raymarch Steps
+option.VV_LOCAL_EXPOSURE=Local Exposure
+option.VV_BLOOM_ENABLED=6-Level Bloom
+option.VV_UPSCALING_MODE=Upscaling Mode
+option.VV_UPSCALING_MODE.comment=Bedrock upscaling mode. Native: full resolution. Bilinear: lower internal resolution stretched to the screen (softer; no FPS gain in Iris, the scene is still computed at full resolution). TAA: temporal anti-aliasing at full resolution.
+value.VV_UPSCALING_MODE.0=Native
+value.VV_UPSCALING_MODE.1=Bilinear
+value.VV_UPSCALING_MODE.2=TAA
+option.VV_RESOLUTION=Resolution
+option.VV_RESOLUTION.comment=Internal resolution for Bilinear mode (Bedrock default 75%). Look only, no FPS gain in Iris.
+suffix.VV_RESOLUTION= %
+value.VV_SSR_ENABLED.0=Off
+value.VV_SSR_ENABLED.1=On
+value.VV_LOCAL_EXPOSURE.0=Off
+value.VV_LOCAL_EXPOSURE.1=On
+value.VV_BLOOM_ENABLED.0=Off
+value.VV_BLOOM_ENABLED.1=On
+option.VV_SHADOW_ENTITY_DIST=Entity Shadow Distance
+option.VV_SHADOW_ENTITY_DIST.comment=Mobs, players and block entities (chests, signs ...) cast a sun shadow only up to this distance. 128 = everywhere within the shadow distance.
+suffix.VV_SHADOW_ENTITY_DIST= blocks

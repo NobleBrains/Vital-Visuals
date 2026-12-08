@@ -1,0 +1,28 @@
+profile.HIGH=Hoch (1:1 Bedrock)
+profile.STEAM_DECK=Steam Deck (60 FPS)
+profile.FAST=Schnell (90 FPS / Stromsparend)
+profile.comment=Hoch: 1:1 Vibrant-Visuals-Referenz. Steam Deck: optimiert fuer 800p 60 FPS auf dem Steam Deck OLED. Schnell: maximale FPS ohne Wasser-SSR.
+
+option.shadowMapResolution=Schatten-Aufloesung
+option.shadowDistance=Schatten-Reichweite
+option.VV_SSR_ENABLED=Wasser-Spiegelungen (SSR)
+option.VV_SSR_STEPS=SSR-Schritte
+option.VV_LOCAL_EXPOSURE=Local Exposure
+option.VV_BLOOM_ENABLED=6-Stufen-Bloom
+option.VV_UPSCALING_MODE=Hochskalierungsmodus
+option.VV_UPSCALING_MODE.comment=Hochskalierung wie in Bedrock. Nativ: volle Aufloesung. Bilinear: niedrigere interne Aufloesung auf den Bildschirm gestreckt (unschaerfer; in Iris kein FPS-Gewinn, weil die Szene trotzdem voll aufgeloest berechnet wird). TAA: temporales Anti-Aliasing in voller Aufloesung.
+value.VV_UPSCALING_MODE.0=Nativ
+value.VV_UPSCALING_MODE.1=Bilinear
+value.VV_UPSCALING_MODE.2=TAA
+option.VV_RESOLUTION=Aufloesung
+option.VV_RESOLUTION.comment=Interne Aufloesung fuer den Bilinear-Modus (Bedrock-Standard 75 %). Nur Optik, in Iris kein FPS-Gewinn.
+suffix.VV_RESOLUTION= %
+value.VV_SSR_ENABLED.0=Aus
+value.VV_SSR_ENABLED.1=An
+value.VV_LOCAL_EXPOSURE.0=Aus
+value.VV_LOCAL_EXPOSURE.1=An
+value.VV_BLOOM_ENABLED.0=Aus
+value.VV_BLOOM_ENABLED.1=An
+option.VV_SHADOW_ENTITY_DIST=Entity-Schatten-Reichweite
+option.VV_SHADOW_ENTITY_DIST.comment=Mobs, Spieler und Block-Entities (Truhen, Schilder ...) werfen nur bis zu dieser Entfernung einen Sonnenschatten. 128 = ueberall in der Schattenreichweite.
+suffix.VV_SHADOW_ENTITY_DIST= Bloecke

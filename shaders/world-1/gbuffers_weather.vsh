@@ -1,0 +1,71 @@
+#version 330 compatibility
+#define VV_DIM_NETHER
+#include "/lib/iris/taa_jitter.glsl"
+
+// Rain/snow column de-aliasing.
+// Vanilla (net.minecraft.client.renderer.WeatherEffectRenderer#prepareInstances) draws one vertical
+// quad per block column, centred on the block centre and oriented perpendicular to the direction
+// from the camera's *block* centre. Along the 4 cardinal and 4 diagonal directions all columns lie
+// on one line through the player, so their quads stack on top of each other on screen: measured
+// rain density there is 53 % (vanilla without shaders 67 %) of the other directions.
+// Fix: recover the column centre from each vertex, move the column by a fixed per-column random
+// offset (breaks the grid alignment) and face the quad exactly towards the camera.
+
+uniform mat4 gbufferModelView;
+uniform mat4 gbufferModelViewInverse;
+uniform vec3 cameraPosition;
+
+out vec2 vTexCoord;
+out vec2 vLmCoord;
+out vec4 vColor;
+out vec3 vViewPos;
+
+const float VV_WEATHER_JITTER = 0.35; // max lateral column offset in blocks (columns stay inside their block)
+
+vec2 vvWeatherHash(vec2 p) {
+    vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
+    q += dot(q, q.yzx + 33.33);
+    return fract((q.xx + q.yz) * q.zy);
+}
+
+vec3 vvDeAliasWeather(vec3 playerPos) {
+    vec2 camXZ = cameraPosition.xz;
+    vec2 camBlockCentre = floor(camXZ) + 0.5;
+    vec2 w = playerPos.xz + camXZ;                 // vertex in world XZ
+    vec2 base = floor(w - 0.5) + 0.5;               // the 4 block centres around the vertex
+    for (int i = 0; i < 4; i++) {
+        vec2 c = base + vec2(float(i & 1), float(i >> 1));
+        vec2 d = w - c;
+        vec2 toCol = c - camBlockCentre;
+        float lenTo = length(toCol);
+        if (lenTo < 0.5 || abs(length(d) - 0.5) > 0.01) {
+            continue;
+        }
+        vec2 h0 = 0.5 * vec2(-toCol.y, toCol.x) / lenTo; // vanilla half-extent (x1 - centre)
+        if (abs(dot(d, h0)) < 0.24) {
+            continue;                                // d is not parallel to the vanilla quad
+        }
+        float side = sign(dot(d, h0));
+        vec2 cNew = c + (vvWeatherHash(floor(c) + 0.5 * vec2(17.0, 31.0)) * 2.0 - 1.0) * VV_WEATHER_JITTER;
+        vec2 toCam = cNew - camXZ;
+        float lenCam = max(length(toCam), 1e-3);
+        vec2 hNew = 0.5 * vec2(-toCam.y, toCam.x) / lenCam;
+        vec2 wNew = cNew + side * hNew;
+        return vec3(wNew.x - camXZ.x, playerPos.y, wNew.y - camXZ.y);
+    }
+    return playerPos;
+}
+
+void main() {
+    vec4 viewPos = gl_ModelViewMatrix * gl_Vertex;
+    vec3 playerPos = mat3(gbufferModelViewInverse) * viewPos.xyz + gbufferModelViewInverse[3].xyz;
+    vec3 newPlayer = vvDeAliasWeather(playerPos);
+    viewPos.xyz += mat3(gbufferModelView) * (newPlayer - playerPos);
+
+    gl_Position = gl_ProjectionMatrix * viewPos;
+    vvTaaJitter(gl_Position);
+    vTexCoord = (gl_TextureMatrix[0] * gl_MultiTexCoord0).xy;
+    vLmCoord = (gl_TextureMatrix[1] * gl_MultiTexCoord1).xy;
+    vColor = gl_Color;
+    vViewPos = viewPos.xyz;
+}
