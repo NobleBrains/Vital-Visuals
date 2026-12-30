@@ -23,6 +23,7 @@ is lit, while keeping the vanilla feeling.
 Download from [Vital Visuals on Modrinth](https://modrinth.com/shader/vital-visuals), or download this repository as a ZIP and place it into your `.minecraft/shaderpacks/` folder.
 
 Requires Minecraft: Java Edition 26.3 with [Iris](https://modrinth.com/mod/iris) and an OpenGL 4.3 GPU (no macOS, no OptiFine).
+Minecraft 26.4 is not supported yet; the game may hang on the loading screen.
 
 ## License
 
