@@ -1,3 +1,4 @@
+#include "/lib/config.glsl"
 // Vital Visuals — Bedrock-Matched Shadow Projection & Soft PCF Sampling
 //
 // Spec:
@@ -10,6 +11,8 @@
 const int   shadowMapResolution = 2048; // [1024 2048]
 const float shadowDistance      = 128.0; // [64.0 80.0 128.0]
 const float shadowDistanceRenderMul = 1.0;
+// Tilt of the sun / moon path (Bedrock lighting/global.json orbital.orbital_offset_degrees, default 0)
+const float sunPathRotation = 0.0; // [-40.0 -30.0 -20.0 -10.0 0.0 10.0 20.0 30.0 40.0]
 
 const float VV_SHADOW_BIAS          = 0.000275;
 const float VV_SHADOW_SLOPE_BIAS    = 0.00003;
@@ -25,10 +28,13 @@ const float VV_SHADOW_NDL_FLOOR     = 0.04;
 //   RenderDoc biome_lush_caves_noon_uniforms.json:
 //     QuantizationParameters                  = (1.0, 1.0, 0.0625, 1.0)
 //     QuantizationPrecisionRoundingParameters = (0.05, 0.0, 0.0, 0.0)
-const float VV_QUANT_TEXEL_SIZE = 0.0625; // 1/16 block texel
+const float VV_QUANT_TEXEL_SIZE = 1.0 / float(VV_SHADOW_PIXELS); // 1/16 block texel (Bedrock texel_size 16)
 const float VV_QUANT_NORM_ROUND = 0.05;
 
 vec3 quantizeBedrockWorldPos(vec3 worldPos, vec3 rawGeomWorldN) {
+#if VV_SHADOW_STYLE == 1
+    return worldPos;   // soft_shadows: QuantizationParameters = 0, the real position (line 184)
+#endif
     vec3 nRounded = round(rawGeomWorldN / VV_QUANT_NORM_ROUND) * VV_QUANT_NORM_ROUND;
     vec3 geomN = (dot(nRounded, nRounded) > 1e-6) ? normalize(nRounded) : rawGeomWorldN;
     vec3 texelShift = vec3(VV_QUANT_TEXEL_SIZE * 0.5) - mod(worldPos, vec3(VV_QUANT_TEXEL_SIZE));
@@ -92,9 +98,36 @@ float vvShadowSample(vec3 playerPos, vec3 worldNormal, vec3 worldLightDir, float
     float bias = (max(VV_SHADOW_BIAS, 0.0008) + VV_SHADOW_SLOPE_BIAS * slope) * distortFactor * 0.15;
     float cmpZ = shadowCoord.z - bias;
 
+#if VV_SHADOW_STYLE == 1
+    // soft_shadows: N x N bilinear PCF (DirectionalLightingPass lines 285-299, step() per gather + bilinear weights).
+    // Bedrock filters pcf_width texels of the cascade the pixel lies in (shadow_configuration.pc.json "high":
+    // 8 x 1/2048 of 21 / 43 blocks, 4 x 1/1024 of 64 / 128 blocks): ~0.16 block near, ~1 block at 100 blocks.
+    // One distorted map here: the same world-space width, 4 x 4 taps.
+    float filterBlocks = clamp(0.16 + max(viewDepth - 10.0, 0.0) * 0.0098, 0.16, 1.0);
+    float uvPerBlock = 1.0 / (2.0 * shadowDistance * distortFactor);
+    vec2 stepUv = vec2(filterBlocks * uvPerBlock / 4.0);
+    ivec2 pcfSize = textureSize(shadowtex0, 0);
+    // The filter reaches neighbours a little further from the light on slopes: bias by the filter radius x slope
+    float pcfCmpZ = cmpZ - min(slope, 10.0) * filterBlocks * 0.5 / max(4.0 / max(abs(shadowProjection[2][2]), 1e-6), 1.0);
+    float shadow = 0.0;
+    for (int j = 0; j < 4; j++) {
+        for (int i = 0; i < 4; i++) {
+            vec2 tapUv = shadowCoord.xy + (vec2(float(i), float(j)) - 1.5) * stepUv;
+            vec2 tp = tapUv * vec2(pcfSize) - 0.5;
+            ivec2 t0 = clamp(ivec2(floor(tp)), ivec2(0), pcfSize - 2);
+            vec2 tf = fract(tp);
+            vec4 g = vec4(texelFetch(shadowtex0, t0 + ivec2(0, 1), 0).r, texelFetch(shadowtex0, t0 + ivec2(1, 1), 0).r,
+                          texelFetch(shadowtex0, t0 + ivec2(1, 0), 0).r, texelFetch(shadowtex0, t0, 0).r);
+            vec4 lit = step(vec4(pcfCmpZ), g);
+            shadow += mix(mix(lit.w, lit.z, tf.x), mix(lit.x, lit.y, tf.x), tf.y);
+        }
+    }
+    shadow *= 1.0 / 16.0;
+#else
     // Bedrock DirectionalLightingPass line 381-383 (QuantizationParameters.x != 0.0):
     // Crisp 1-tap depth compare on quantized 1/16-block texel (pixel-aligned shadows)
     float shadow = float(texture(shadowtex0, shadowCoord.xy).r >= cmpZ);
+#endif
     if (!wantSss) {
         return mix(shadow, 1.0, distFade);
     }

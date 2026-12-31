@@ -1,4 +1,4 @@
-// Vital Visuals — Clean-Room Settings & Debug Views
+// Vital Visuals — Settings & Debug Views
 
 // 0  = Normal render
 // 1  = Albedo (sRGB)

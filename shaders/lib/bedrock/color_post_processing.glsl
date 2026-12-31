@@ -1,3 +1,4 @@
+#include "/lib/config.glsl"
 // Vital Visuals — 1:1 Port of Bedrock ColorPostProcessing
 //
 // Spec:
@@ -113,6 +114,42 @@ vec3 applyBedrockGenericTonemap(vec3 c) {
     return max(mapped, vec3(0.0));
 }
 
+// The other ColorPostProcess cases (lines 395-1010), selected by tone_mapping.operator (VV_TONEMAP). whiteSq =
+// (exposure x white point)^2; LuminanceMinMaxAndWhitePointAndMinWhitePoint.zw = (94371.84, 1.0) in every capture,
+// max(z, w) is used (lines 377-383, 390-391).
+const float VV_TONEMAP_WHITE_POINT = 94371.84375;
+vec3 vvHableCurve(vec3 x) {
+    return ((x * (x * 0.15 + 0.05) + 0.004) / (x * (x * 0.15 + 0.5) + 0.06)) - 0.0666666627;
+}
+vec3 applyBedrockTonemap(vec3 c, float exposure) {
+#if VV_TONEMAP == 1
+    // case 1: Reinhard (per channel, with white point)
+    float whiteSq = (exposure * VV_TONEMAP_WHITE_POINT) * (exposure * VV_TONEMAP_WHITE_POINT);
+    return (c * (1.0 + c / whiteSq)) / (1.0 + c);
+#elif VV_TONEMAP == 2
+    // case 2: Reinhard on luminance
+    float whiteSq = (exposure * VV_TONEMAP_WHITE_POINT) * (exposure * VV_TONEMAP_WHITE_POINT);
+    float l = dot(c, VV_LUMA_WEIGHTS);
+    return (l > 1e-6) ? c * (((l * (1.0 + l / whiteSq)) / (1.0 + l)) / l) : vec3(0.0);
+#elif VV_TONEMAP == 3
+    // case 3: Hable (filmic), input x 2, normalised by the curve at whiteSq
+    float whiteSq = (exposure * VV_TONEMAP_WHITE_POINT) * (exposure * VV_TONEMAP_WHITE_POINT);
+    return vvHableCurve(c * 2.0) / vvHableCurve(vec3(whiteSq));
+#elif VV_TONEMAP == 4
+    // case 4: ACES (input matrix, RRT + ODT fit, output matrix)
+    const mat3 acesIn  = transpose(mat3(vec3(0.59719, 0.35458, 0.04823), vec3(0.07600, 0.90834, 0.01566),
+                                        vec3(0.02840, 0.13383, 0.83777)));
+    const mat3 acesOut = transpose(mat3(vec3(1.60475, -0.53108, -0.07367), vec3(-0.10208, 1.10813, -0.00605),
+                                        vec3(-0.00327, -0.07276, 1.07602)));
+    vec3 v = acesIn * c;
+    vec3 fit = (v * (v + 0.0245786) - 0.000090537) / (v * (v * 0.983729 + 0.4329510) + 0.238081);
+    return clamp(acesOut * fit, 0.0, 1.0);
+#else
+    // case 5: Generic (Bedrock default)
+    return applyBedrockGenericTonemap(c);
+#endif
+}
+
 // Full ColorPostProcessing pass (linear HDR -> display-encoded [0, 1])
 vec3 bedrockColorPostProcess(vec3 hdrLinear, float avgLum, float keyValue, BedrockColorGradingParams p) {
     vec3 c = max(hdrLinear, vec3(0.0));
@@ -136,8 +173,8 @@ vec3 bedrockColorPostProcess(vec3 hdrLinear, float avgLum, float keyValue, Bedro
     float exposure = (0.18 / pivot) * keyValue;
     vec3 exposed = c * exposure;
 
-    // 5. Generic Tonemapper (case 5)
-    vec3 mapped = applyBedrockGenericTonemap(exposed);
+    // 5. Tonemapper (Bedrock default: generic, case 5)
+    vec3 mapped = applyBedrockTonemap(exposed, exposure);
 
     // 6. Gamma encoding (ColorGrading_Misc2.x = 1.0 -> optimize_gamma_correction = true)
     vec3 display = pow(max(mapped, vec3(0.0)), vec3(1.0) / p.gamma);

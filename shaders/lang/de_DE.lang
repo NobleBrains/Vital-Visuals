@@ -26,3 +26,48 @@ value.VV_BLOOM_ENABLED.1=An
 option.VV_SHADOW_ENTITY_DIST=Entity-Schatten-Reichweite
 option.VV_SHADOW_ENTITY_DIST.comment=Mobs, Spieler und Block-Entities (Truhen, Schilder ...) werfen nur bis zu dieser Entfernung einen Sonnenschatten. 128 = ueberall in der Schattenreichweite.
 suffix.VV_SHADOW_ENTITY_DIST= Bloecke
+
+screen.LIGHTING=Licht & Himmel
+screen.WATER=Wasser
+screen.COLOR=Farbe & Nachbearbeitung
+screen.PERFORMANCE=Leistung
+option.VV_SHADOW_STYLE=Schattenstil
+option.VV_SHADOW_STYLE.comment=Pixelig: Schattenkanten folgen dem Texturraster wie in Bedrock (Standard). Weich: gefilterte, weiche Schattenkanten (Bedrock-Modus soft_shadows, etwas langsamer).
+value.VV_SHADOW_STYLE.0=Pixelig
+value.VV_SHADOW_STYLE.1=Weich
+option.VV_SHADOW_PIXELS=Schatten-Pixel pro Block
+option.VV_SHADOW_PIXELS.comment=Feinheit der pixeligen Schatten. 16 passt zu den Blocktexturen (Bedrock-Standard).
+option.sunPathRotation=Neigung der Sonnenbahn
+option.sunPathRotation.comment=Neigt die Bahn von Sonne und Mond, damit auch mittags Schatten fallen. Bedrock: 0.
+suffix.sunPathRotation=°
+option.VV_SKY_LIGHT=Himmelslicht
+option.VV_SKY_LIGHT.comment=Helligkeit des indirekten Lichts vom Himmel. 100 % = Bedrock.
+suffix.VV_SKY_LIGHT= %
+option.VV_AMBIENT_LIGHT=Grundhelligkeit
+option.VV_AMBIENT_LIGHT.comment=Mindesthelligkeit an dunklen Orten wie Hoehlen und Innenraeumen. 100 % = Bedrock.
+suffix.VV_AMBIENT_LIGHT= %
+option.VV_SKY_BLUE=Himmelsblau
+option.VV_SKY_BLUE.comment=Staerke der blauen Streuung in der Atmosphaere. 100 % = Bedrock.
+suffix.VV_SKY_BLUE= %
+option.VV_WATER_RIPPLES=Wasser-Kraeuselung
+option.VV_WATER_RIPPLES.comment=Staerke der kleinen Wellen auf der Wasseroberflaeche. 100 % = Bedrock, 0 % = spiegelglatt.
+suffix.VV_WATER_RIPPLES= %
+option.VV_CAUSTICS_SIZE=Groesse der Lichtmuster
+option.VV_CAUSTICS_SIZE.comment=Groesse der Lichtmuster (Kaustiken) am Gewaesserboden in Bloecken. Bedrock: 2.
+suffix.VV_CAUSTICS_SIZE= Bloecke
+option.VV_CAUSTICS_SPEED=Tempo der Lichtmuster
+option.VV_CAUSTICS_SPEED.comment=Geschwindigkeit der Lichtmuster am Gewaesserboden. 100 % = Bedrock.
+suffix.VV_CAUSTICS_SPEED= %
+option.VV_TONEMAP=Tonemapping
+option.VV_TONEMAP.comment=Wie helle Bereiche auf den Bildschirm gebracht werden. Generisch ist der Bedrock-Standard, die anderen sind ebenfalls Bedrock-Varianten fuer Resource Packs.
+value.VV_TONEMAP.5=Generisch (Bedrock)
+value.VV_TONEMAP.1=Reinhard
+value.VV_TONEMAP.2=Reinhard (Luminanz)
+value.VV_TONEMAP.3=Hable (Filmisch)
+value.VV_TONEMAP.4=ACES
+option.VV_CONTRAST=Kontrast
+option.VV_CONTRAST.comment=100 % = Bedrock-Farbgebung des jeweiligen Bioms.
+suffix.VV_CONTRAST= %
+option.VV_SATURATION=Saettigung
+option.VV_SATURATION.comment=100 % = Bedrock-Farbgebung des jeweiligen Bioms, 0 % = schwarz-weiss.
+suffix.VV_SATURATION= %

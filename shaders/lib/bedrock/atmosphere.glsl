@@ -1,3 +1,4 @@
+#include "/lib/config.glsl"
 // Vital Visuals — 1:1 Port of Bedrock Rayleigh + Mie Atmospheric Sky Scattering
 //
 // Spec:
@@ -51,7 +52,7 @@ BedrockSkyParams buildBedrockSkyParams(float brTime, float rainStrength, float t
     p.fogMieStart = biomeSky ? vvSkyBlendStops.z : bedrockHorizonMieStart(brTime);
     p.fogMax      = biomeSky ? vvSkyBlendStops.w : bedrockHorizonMax(brTime);
 
-    p.rayleighStr = biomeSky ? vvSkyZenithRay.w  : bedrockRayleighStrength(brTime);
+    p.rayleighStr = (biomeSky ? vvSkyZenithRay.w  : bedrockRayleighStrength(brTime)) * (float(VV_SKY_BLUE) / 100.0);
     p.sunMieStr   = (biomeSky ? vvSkyHorizonMie.w : bedrockSunMieStrength(brTime)) * (1.0 - rainStrength);
     p.moonMieStr  = (biomeSky ? vvSkyMisc.x       : bedrockMoonMieStrength(brTime)) * (1.0 - rainStrength);
     p.glareShape  = biomeSky ? vvSkyMisc.y       : bedrockSunGlareShape(brTime);

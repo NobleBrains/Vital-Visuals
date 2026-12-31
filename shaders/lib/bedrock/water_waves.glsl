@@ -1,3 +1,4 @@
+#include "/lib/config.glsl"
 // Vital Visuals — 1:1 Port of Bedrock Pixel-Aligned Water Surface Normal (Heightmap Gradient)
 //
 // Spec:
@@ -41,7 +42,7 @@ vec3 computeBedrockWaterNormalFromTexture(
 
     // Smooth distance fade matches Bedrock's mip-based micro-ripple attenuation;
     // gentle slope scale (0.35) keeps center sun sparkle crisp without false edge-grid glints
-    float distFade = (1.0 - smoothstep(12.0, 48.0, viewDist)) * 0.35;
+    float distFade = (1.0 - smoothstep(12.0, 48.0, viewDist)) * 0.35 * (float(VV_WATER_RIPPLES) / 100.0);
     vec3 tangentN = normalize(vec3(dx * distFade, dy * distFade, 1.0));
 
     return normalize(tbnView * tangentN);

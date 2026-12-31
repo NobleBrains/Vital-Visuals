@@ -26,3 +26,48 @@ value.VV_BLOOM_ENABLED.1=On
 option.VV_SHADOW_ENTITY_DIST=Entity Shadow Distance
 option.VV_SHADOW_ENTITY_DIST.comment=Mobs, players and block entities (chests, signs ...) cast a sun shadow only up to this distance. 128 = everywhere within the shadow distance.
 suffix.VV_SHADOW_ENTITY_DIST= blocks
+
+screen.LIGHTING=Lighting & Sky
+screen.WATER=Water
+screen.COLOR=Color & Post-Processing
+screen.PERFORMANCE=Performance
+option.VV_SHADOW_STYLE=Shadow Style
+option.VV_SHADOW_STYLE.comment=Blocky: shadow edges follow the texture grid like on Bedrock (default). Soft: filtered, soft shadow edges (Bedrock's soft_shadows mode, a bit slower).
+value.VV_SHADOW_STYLE.0=Blocky
+value.VV_SHADOW_STYLE.1=Soft
+option.VV_SHADOW_PIXELS=Shadow Pixels per Block
+option.VV_SHADOW_PIXELS.comment=Detail of blocky shadows. 16 matches the block textures (Bedrock default).
+option.sunPathRotation=Sun Path Tilt
+option.sunPathRotation.comment=Tilts the path of sun and moon so shadows fall at noon too. Bedrock: 0.
+suffix.sunPathRotation=°
+option.VV_SKY_LIGHT=Sky Light
+option.VV_SKY_LIGHT.comment=Brightness of the indirect light from the sky. 100% = Bedrock.
+suffix.VV_SKY_LIGHT=%
+option.VV_AMBIENT_LIGHT=Base Brightness
+option.VV_AMBIENT_LIGHT.comment=Minimum brightness in dark places like caves and interiors. 100% = Bedrock.
+suffix.VV_AMBIENT_LIGHT=%
+option.VV_SKY_BLUE=Sky Blue
+option.VV_SKY_BLUE.comment=Strength of the blue scattering in the atmosphere. 100% = Bedrock.
+suffix.VV_SKY_BLUE=%
+option.VV_WATER_RIPPLES=Water Ripples
+option.VV_WATER_RIPPLES.comment=Strength of the small ripples on the water surface. 100% = Bedrock, 0% = mirror-flat.
+suffix.VV_WATER_RIPPLES=%
+option.VV_CAUSTICS_SIZE=Caustics Size
+option.VV_CAUSTICS_SIZE.comment=Size of the light patterns (caustics) on the sea floor in blocks. Bedrock: 2.
+suffix.VV_CAUSTICS_SIZE= blocks
+option.VV_CAUSTICS_SPEED=Caustics Speed
+option.VV_CAUSTICS_SPEED.comment=Speed of the light patterns on the sea floor. 100% = Bedrock.
+suffix.VV_CAUSTICS_SPEED=%
+option.VV_TONEMAP=Tonemapping
+option.VV_TONEMAP.comment=How bright areas are brought to the screen. Generic is the Bedrock default; the others are Bedrock variants for resource packs.
+value.VV_TONEMAP.5=Generic (Bedrock)
+value.VV_TONEMAP.1=Reinhard
+value.VV_TONEMAP.2=Reinhard (Luminance)
+value.VV_TONEMAP.3=Hable (Filmic)
+value.VV_TONEMAP.4=ACES
+option.VV_CONTRAST=Contrast
+option.VV_CONTRAST.comment=100% = Bedrock colour grading of the current biome.
+suffix.VV_CONTRAST=%
+option.VV_SATURATION=Saturation
+option.VV_SATURATION.comment=100% = Bedrock colour grading of the current biome, 0% = black and white.
+suffix.VV_SATURATION=%

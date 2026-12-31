@@ -1,3 +1,4 @@
+#include "/lib/config.glsl"
 // Vital Visuals — 1:1 Port of Bedrock WaterExtinction & DeferredWater Surface Shading
 //
 // Spec:
@@ -40,8 +41,9 @@ vec3 vvGetWaterScatterAlbedo() {
 
 // water.json -> caustics: scale=0.5, power=1.0, frame_length=0.09
 // textures/caustics.png: 32x2048 = 64 frames of 32x32 (at scale=0.5 -> exactly 16x16 texels/block!)
-const float VV_CAUSTICS_SCALE        = 0.5;
-const float VV_CAUSTICS_FRAME_LENGTH = 0.09;
+// Options (lib/config.glsl): tile size in blocks (Bedrock 2) and speed in % (Bedrock 100)
+const float VV_CAUSTICS_SCALE        = 1.0 / float(VV_CAUSTICS_SIZE);
+const float VV_CAUSTICS_FRAME_LENGTH = 0.09 * 100.0 / float(VV_CAUSTICS_SPEED);
 const float VV_CAUSTICS_POWER        = 1.0;
 
 // Spec: CausticsMultiplierPass/Fragment_10f5aa68ff.glsl line 63:

@@ -31,6 +31,31 @@
 #define VV_SHADOW_ENTITY_DIST 128 // [16 24 32 48 64 128]
 #define VV_BLOOM_ENABLED 1 // [0 1]
 
+// ---- Look options. Every default is the Bedrock Vibrant Visuals value (bedrock_config / RenderDoc captures). ----
+// Light & shadows
+// Shadow style (bedrock_config shadows/global.json "shadow_style"): 0 = blocky_shadows (Bedrock default, position
+// snapped to the texel grid + 1 depth tap), 1 = soft_shadows (no snapping, bilinear PCF, DirectionalLightingPass
+// lines 261-300 with the pcf_width of shadow_configuration.pc.json)
+#define VV_SHADOW_STYLE 0 // [0 1]
+// Shadow pixels per block for blocky shadows (shadows/global.json "texel_size", Bedrock 16)
+#define VV_SHADOW_PIXELS 16 // [16 32 64 128]
+// Sky light (indirect sky contribution) and ambient light (lighting/global.json ambient.illuminance), % of Bedrock
+#define VV_SKY_LIGHT 100 // [25 50 75 100 125 150 200]
+#define VV_AMBIENT_LIGHT 100 // [0 50 100 200 300 500]
+// Atmosphere: sky blue = Rayleigh strength of atmospherics.json, % of Bedrock
+#define VV_SKY_BLUE 100 // [25 50 75 100 125 150]
+// Water: ripple strength of the water surface normal (%), caustics tile size in blocks (water.json caustics.scale
+// = 1 / size, Bedrock 0.5 -> 2 blocks) and speed (% of frame_length 0.09 s)
+#define VV_WATER_RIPPLES 100 // [0 25 50 100 150 200]
+#define VV_CAUSTICS_SIZE 2 // [1 2 3 4]
+#define VV_CAUSTICS_SPEED 100 // [50 75 100 150 200]
+// Colour: tonemapper (color_grading.json tone_mapping.operator; ColorPostProcess cases):
+// 5 = generic (Bedrock default), 1 = reinhard, 2 = reinhard_luminance, 3 = hable, 4 = aces
+#define VV_TONEMAP 5 // [5 1 2 3 4]
+// Contrast / saturation, % of the Bedrock (per-biome) colour grading values
+#define VV_CONTRAST 100 // [50 70 80 90 100 110 120 130 150]
+#define VV_SATURATION 100 // [0 50 75 90 100 110 125 150]
+
 // When enabled in Iris Shader Options, unfinished / not-yet-ported passes
 // render with an unmistakable magenta/black checkerboard so you can tell
 // immediately what is intentional vs. still pending.

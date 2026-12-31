@@ -103,8 +103,8 @@ void main() {
     BedrockColorGradingParams grading = defaultBedrockColorGrading();
     vec4 biomeGrade = vvGetBiomeColorGrade();
     grading.temperatureKelvin = biomeGrade.x;
-    grading.contrast          = vec3(biomeGrade.y);
-    grading.saturation        = vec3(biomeGrade.z);
+    grading.contrast          = vec3(biomeGrade.y * float(VV_CONTRAST) / 100.0);
+    grading.saturation        = vec3(biomeGrade.z * float(VV_SATURATION) / 100.0);
     grading.gamma             = vec3(biomeGrade.w);
     vec3 outColor = bedrockColorPostProcess(hdr, getBedrockAvgLuminance(), VV_EXPOSURE_KEY_VALUE, grading);
     fragColor = vec4(outColor, 1.0);
