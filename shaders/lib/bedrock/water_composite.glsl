@@ -103,6 +103,10 @@ vec3 reconstructViewPos(vec2 uv, float d) {
     return view.xyz / view.w;
 }
 
+#if !defined(VV_SSR_PASS)
+#include "/lib/bedrock/status_fog.glsl"
+#endif
+
 float vvFrontCover = 0.0;       // translucents in front of the water pixel (set in vvCompositeMain)
 vec3  vvFrontColor = vec3(0.0);
 
@@ -340,5 +344,7 @@ void main() {
     // Rain/snow and particles over the finished scene (incl. the re-shaded water)
     vec4 weather = texture(colortex14, vTexCoord);
     outScene.rgb = outScene.rgb * (1.0 - weather.a) + weather.rgb;
+    // Java status fog (blindness, darkness, lava, powder snow) over everything, before bloom
+    outScene.rgb = vvApplyStatusFog(outScene.rgb, vTexCoord);
 }
 #endif
