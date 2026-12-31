@@ -42,6 +42,10 @@
 // Sky light (indirect sky contribution) and ambient light (lighting/global.json ambient.illuminance), % of Bedrock
 #define VV_SKY_LIGHT 100 // [25 50 75 100 125 150 200]
 #define VV_AMBIENT_LIGHT 100 // [0 50 100 200 300 500]
+// Coloured block light (Bedrock PC presets: "block_lights": "off" -> one warm colour for all lights, default 0):
+// hue from the light sources' textures, brightness stays the vanilla light map. Strength in %.
+#define VV_COLORED_LIGHT 0 // [0 1]
+#define VV_COLORED_LIGHT_STRENGTH 100 // [25 50 75 100]
 // Atmosphere: sky blue = Rayleigh strength of atmospherics.json, % of Bedrock
 #define VV_SKY_BLUE 100 // [25 50 75 100 125 150]
 // Water: ripple strength of the water surface normal (%), caustics tile size in blocks (water.json caustics.scale

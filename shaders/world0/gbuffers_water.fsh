@@ -22,6 +22,8 @@ uniform sampler2D specular;
 uniform mat4 gbufferModelView;
 uniform mat4 gbufferModelViewInverse;
 uniform vec3 cameraPosition;
+#define VV_COLORED_LIGHT_SAMPLE
+#include "/lib/bedrock/colored_light.glsl"
 uniform vec3 sunPosition;
 uniform vec3 moonPosition;
 uniform float sunAngle;
@@ -108,6 +110,7 @@ void main() {
         shadow = sampleBedrockShadow(quantPlayerPos, worldNormal, worldLightDir, length(vViewPos));
     }
 #endif
+    VV_SET_BLOCK_TINT(vWorldPos, normalize(mat3(gbufferModelViewInverse) * N));
     vec3 color = shadeBedrockForwardTranslucent(albedoLin, m, N, vViewPos, lm, shadow, VV_FOG_FAR);
 
     outScene = vec4(max(color, vec3(0.0)), alpha);

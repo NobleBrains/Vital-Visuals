@@ -71,3 +71,10 @@ suffix.VV_CONTRAST= %
 option.VV_SATURATION=Saettigung
 option.VV_SATURATION.comment=100 % = Bedrock-Farbgebung des jeweiligen Bioms, 0 % = schwarz-weiss.
 suffix.VV_SATURATION= %
+option.VV_COLORED_LIGHT=Farbiges Blocklicht
+option.VV_COLORED_LIGHT.comment=Lichtquellen faerben ihr Licht nach ihrer Textur: Seelenfeuer tuerkis, Redstone rot, Amethyst violett. Helligkeit und Reichweite bleiben wie in Vanilla. Bedrock: aus (alle Lichter warm). Kostet etwas Leistung.
+value.VV_COLORED_LIGHT.0=Aus (Bedrock)
+value.VV_COLORED_LIGHT.1=An
+option.VV_COLORED_LIGHT_STRENGTH=Farbstaerke des Blocklichts
+option.VV_COLORED_LIGHT_STRENGTH.comment=Wie stark farbiges Blocklicht gefaerbt wird.
+suffix.VV_COLORED_LIGHT_STRENGTH= %

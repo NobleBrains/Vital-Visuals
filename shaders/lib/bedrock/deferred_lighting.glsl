@@ -40,6 +40,8 @@ uniform int isEyeInWater;
 uniform mat4 gbufferProjectionInverse;
 uniform mat4 gbufferModelViewInverse;
 uniform vec3 cameraPosition;
+#define VV_COLORED_LIGHT_SAMPLE
+#include "/lib/bedrock/colored_light.glsl"
 uniform vec3 sunPosition;
 uniform vec3 moonPosition;
 uniform float sunAngle;
@@ -241,6 +243,10 @@ void main() {
 
     // 2. Indirect diffuse ambient (DiscreteIndirectCombinedLightingPass, line 48)
     float uwAmbientMissing = 0.0;   // sky ambient per unit (albedo x skyTint) up to full sky light, see GAP-01 below
+#if VV_COLORED_LIGHT == 1
+    VV_SET_BLOCK_TINT(cameraPosition + (gbufferModelViewInverse * vec4(viewPos, 1.0)).xyz,
+                      normalize(mat3(gbufferModelViewInverse) * N));
+#endif
     vec3 blockAmbient = bedrockBlockAmbient(blockLight);
 
     vec3 skyAmbient = vec3(0.0);

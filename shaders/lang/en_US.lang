@@ -71,3 +71,10 @@ suffix.VV_CONTRAST=%
 option.VV_SATURATION=Saturation
 option.VV_SATURATION.comment=100% = Bedrock colour grading of the current biome, 0% = black and white.
 suffix.VV_SATURATION=%
+option.VV_COLORED_LIGHT=Colored Block Light
+option.VV_COLORED_LIGHT.comment=Light sources tint their light after their texture: soul fire teal, redstone red, amethyst purple. Brightness and reach stay vanilla. Bedrock: off (all lights warm). Costs some performance.
+value.VV_COLORED_LIGHT.0=Off (Bedrock)
+value.VV_COLORED_LIGHT.1=On
+option.VV_COLORED_LIGHT_STRENGTH=Block Light Color Strength
+option.VV_COLORED_LIGHT_STRENGTH.comment=How strongly colored block light is tinted.
+suffix.VV_COLORED_LIGHT_STRENGTH=%

@@ -41,6 +41,8 @@ uniform mat4 gbufferProjection;
 uniform mat4 gbufferProjectionInverse;
 uniform mat4 gbufferModelViewInverse;
 uniform vec3 cameraPosition;
+#define VV_COLORED_LIGHT_SAMPLE
+#include "/lib/bedrock/colored_light.glsl"
 uniform vec3 sunPosition;
 uniform vec3 moonPosition;
 uniform float sunAngle;
@@ -284,6 +286,7 @@ void vvCompositeMain() {
     }
 #endif
 
+    VV_SET_BLOCK_TINT(cameraPosition + (gbufferModelViewInverse * vec4(waterViewPos, 1.0)).xyz, worldN);
     vec3 waterColor = shadeBedrockWaterSurface(
         seafloorRad,
         waterDist,
