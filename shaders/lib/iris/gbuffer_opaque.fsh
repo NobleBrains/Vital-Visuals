@@ -12,6 +12,10 @@ in vec2 vLmCoord;
 in vec4 vColor;
 in vec3 vNormal;
 in mat3 vTBN;
+#if defined(VV_EMISSIVE_FALLBACK)
+#include "/lib/iris/emissive_fallback.glsl"
+flat in vec3 vEmit;
+#endif
 
 // Terrain skips colortex0: deferred lights every pixel flagged colortex4.a = 1 without reading colortex0 (saves
 // 8 bytes per fragment, ~0.3 ms of terrain at 2057x1286). The hand keeps its simple forward colour.
@@ -45,7 +49,11 @@ void main() {
     vec3 albedoSrgb = tex.rgb * vColor.rgb * ao;
     vec2 lm = clamp((vLmCoord - (0.5 / 16.0)) * (16.0 / 15.0), 0.0, 1.0);
 
-    BedrockMers mers = decodeLabPbrMers(texture(specular, vTexCoord));
+    vec4 specSample = texture(specular, vTexCoord);
+    BedrockMers mers = decodeLabPbrMers(specSample);
+#if defined(VV_EMISSIVE_FALLBACK)
+    mers.emissive = vvEmissiveFallback(mers.emissive, specSample, tex.rgb, vEmit);
+#endif
     vec3 N = decodeLabPbrNormal(texture(normals, vTexCoord), vTBN, vNormal);
 
 #if defined(VV_OPAQUE_FORWARD_SCENE)
