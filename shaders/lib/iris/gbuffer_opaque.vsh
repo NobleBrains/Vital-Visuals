@@ -8,11 +8,8 @@ out vec3 vNormal;
 out mat3 vTBN;
 
 #if defined(VV_EMISSIVE_FALLBACK)
-#include "/lib/iris/emissive_fallback.glsl"
 in vec4 mc_Entity;
-in vec4 mc_midTexCoord;
-uniform sampler2D gtexture;
-flat out vec3 vEmit;
+flat out float vBlockId;   // material fallback without a PBR pack (lib/iris/emissive_fallback.glsl)
 #endif
 
 void main() {
@@ -22,7 +19,7 @@ void main() {
     vLmCoord = (gl_TextureMatrix[1] * gl_MultiTexCoord1).xy;
     vColor = gl_Color;
 #if defined(VV_EMISSIVE_FALLBACK)
-    vEmit = vvEmissiveFallbackSetup(gtexture, mc_Entity.x, vTexCoord, mc_midTexCoord.xy);
+    vBlockId = mc_Entity.x;
 #endif
 
     vec3 N = normalize(gl_NormalMatrix * gl_Normal);

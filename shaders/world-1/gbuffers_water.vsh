@@ -17,6 +17,7 @@ out float vTangentSign;
 out vec3 vViewPos;
 out vec3 vWorldPos;
 out float vIsWater;
+flat out float vBlockId;   // material fallback without a PBR pack (lib/iris/emissive_fallback.glsl)
 
 void main() {
     vec4 viewPos = gl_ModelViewMatrix * gl_Vertex;
@@ -40,4 +41,5 @@ void main() {
     vec3 playerPos = (gbufferModelViewInverse * viewPos).xyz;
     vWorldPos = playerPos + cameraPosition;
     vIsWater = (abs(mc_Entity.x - 10008.0) < 0.5) ? 1.0 : 0.0;
+    vBlockId = mc_Entity.x;
 }

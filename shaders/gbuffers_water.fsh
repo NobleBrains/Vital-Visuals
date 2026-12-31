@@ -46,6 +46,8 @@ in float vTangentSign;
 in vec3 vViewPos;
 in vec3 vWorldPos;
 in float vIsWater;
+flat in float vBlockId;
+#include "/lib/iris/emissive_fallback.glsl"
 
 // Water fills the G-buffer for composite1.fsh (alpha 1 = replace under the alpha blend of shaders.properties):
 // normal, water distance (colortex3, 16 bit), lightmap + water flag. Other translucents (glass, ice, ...) blend into
@@ -95,7 +97,8 @@ void main() {
     // Non-water translucents (ice, stained glass, slime, honey, portals):
     // 1:1 Bedrock Forward PBR Transparent shading (lib/bedrock/forward_translucent.glsl, shared with Voxy LODs)
     vec3 albedoLin = pow(max(tex.rgb * vColor.rgb, vec3(0.0)), vec3(2.2));
-    BedrockMers m = decodeLabPbrMers(texture(specular, vTexCoord));
+    vec4 specSample = texture(specular, vTexCoord);
+    BedrockMers m = vvMaterialFallback(decodeLabPbrMers(specSample), specSample, tex.rgb, vBlockId);
     vec3 N = normalize(vNormal);
 
     // Pixel-aligned directional shadow (Overworld only)

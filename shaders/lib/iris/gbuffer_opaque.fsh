@@ -14,7 +14,7 @@ in vec3 vNormal;
 in mat3 vTBN;
 #if defined(VV_EMISSIVE_FALLBACK)
 #include "/lib/iris/emissive_fallback.glsl"
-flat in vec3 vEmit;
+flat in float vBlockId;
 #endif
 
 // Terrain skips colortex0: deferred lights every pixel flagged colortex4.a = 1 without reading colortex0 (saves
@@ -52,7 +52,7 @@ void main() {
     vec4 specSample = texture(specular, vTexCoord);
     BedrockMers mers = decodeLabPbrMers(specSample);
 #if defined(VV_EMISSIVE_FALLBACK)
-    mers.emissive = vvEmissiveFallback(mers.emissive, specSample, tex.rgb, vEmit);
+    mers = vvMaterialFallback(mers, specSample, tex.rgb, vBlockId);
 #endif
     vec3 N = decodeLabPbrNormal(texture(normals, vTexCoord), vTBN, vNormal);
 
