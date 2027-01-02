@@ -41,11 +41,14 @@ BedrockMers decodeLabPbrMers(vec4 spec) {
 
 vec3 decodeLabPbrNormal(vec4 normSample, mat3 tbn, vec3 geomNormal) {
     // Missing normal map or flat default (0.5, 0.5, 1.0)
-    vec2 xy = normSample.xy * 2.0 - 1.0;
     if (dot(normSample.rgb, normSample.rgb) < 1e-4) {
         return normalize(geomNormal);
     }
-    float z = sqrt(max(1.0 - dot(xy, xy), 0.0));
-    vec3 tangentNormal = normalize(vec3(xy, max(z, 1e-4)));
-    return normalize(tbn * tangentNormal);
+    vec2 xy = normSample.xy * 2.0 - 1.0;
+    float xy2 = dot(xy, xy);
+    if (xy2 < 1e-4) {
+        return normalize(geomNormal);
+    }
+    float z = sqrt(max(1.0 - xy2, 0.0));
+    return normalize(tbn * vec3(xy, max(z, 1e-4)));
 }

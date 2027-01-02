@@ -1,31 +1,43 @@
-profile.HIGH=Hoch (1:1 Bedrock)
+profile.STANDARD=Standard
+profile.BEDROCK=1:1 Bedrock
 profile.STEAM_DECK=Steam Deck (60 FPS)
 profile.FAST=Schnell (90 FPS / Stromsparend)
-profile.comment=Hoch: 1:1 Vibrant-Visuals-Referenz. Steam Deck: optimiert fuer 800p 60 FPS auf dem Steam Deck OLED. Schnell: maximale FPS ohne Wasser-SSR.
+profile.comment=Standard: volle Qualität mit dem Vital-Visuals-Look (dunklere Schatten und dunkle Blöcke). 1:1 Bedrock: gleiche Qualität, exakter Look der Vibrant-Visuals-Referenz. Steam Deck: optimiert für 800p 60 FPS auf dem Steam Deck OLED. Schnell: maximale FPS ohne Wasser-SSR.
 
-option.shadowMapResolution=Schatten-Aufloesung
+option.shadowMapResolution=Schatten-Auflösung
 option.shadowDistance=Schatten-Reichweite
 option.VV_SSR_ENABLED=Wasser-Spiegelungen (SSR)
 option.VV_SSR_STEPS=SSR-Schritte
-option.VV_LOCAL_EXPOSURE=Local Exposure
+option.VV_LOCAL_EXPOSURE=Lokale Belichtung
 option.VV_BLOOM_ENABLED=6-Stufen-Bloom
 option.VV_UPSCALING_MODE=Hochskalierungsmodus
-option.VV_UPSCALING_MODE.comment=Hochskalierung wie in Bedrock. Nativ: volle Aufloesung. Bilinear: niedrigere interne Aufloesung auf den Bildschirm gestreckt (unschaerfer; in Iris kein FPS-Gewinn, weil die Szene trotzdem voll aufgeloest berechnet wird). TAA: temporales Anti-Aliasing in voller Aufloesung.
+option.VV_UPSCALING_MODE.comment=Hochskalierung wie in Bedrock. Nativ: volle Auflösung. Bilinear: niedrigere interne Auflösung auf den Bildschirm gestreckt (unschärfer; in Iris kein FPS-Gewinn, weil die Szene trotzdem voll aufgelöst berechnet wird). TAA: temporales Anti-Aliasing in voller Auflösung.
 value.VV_UPSCALING_MODE.0=Nativ
 value.VV_UPSCALING_MODE.1=Bilinear
 value.VV_UPSCALING_MODE.2=TAA
-option.VV_RESOLUTION=Aufloesung
-option.VV_RESOLUTION.comment=Interne Aufloesung fuer den Bilinear-Modus (Bedrock-Standard 75 %). Nur Optik, in Iris kein FPS-Gewinn.
+option.VV_RESOLUTION=Auflösung
+option.VV_RESOLUTION.comment=Interne Auflösung für den Bilinear-Modus (Bedrock-Standard 75 %). Nur Optik, in Iris kein FPS-Gewinn.
 suffix.VV_RESOLUTION= %
 value.VV_SSR_ENABLED.0=Aus
 value.VV_SSR_ENABLED.1=An
+option.VV_CLOUD_REFLECTIONS=Wolkenspiegelung
+option.VV_CLOUD_REFLECTIONS.comment=Wolken spiegeln sich im Wasser, auch wenn sie nicht im Bild sind. Gibt dem offenen Wasser mehr Struktur. Kostet sehr wenig. Nicht in Bedrock (im Profil 1:1 Bedrock aus).
+value.VV_CLOUD_REFLECTIONS.0=Aus
+value.VV_CLOUD_REFLECTIONS.1=An
 value.VV_LOCAL_EXPOSURE.0=Aus
 value.VV_LOCAL_EXPOSURE.1=An
+option.VV_LOCAL_EXPOSURE_STRENGTH=Stärke lokale Belichtung
+option.VV_LOCAL_EXPOSURE_STRENGTH.comment=Hellt dunkle Bildbereiche zur mittleren Helligkeit hin auf. 100 % = Bedrock; weniger = dunklere Schatten und dunkle Blöcke, mehr Kontrast.
+suffix.VV_LOCAL_EXPOSURE_STRENGTH= %
 value.VV_BLOOM_ENABLED.0=Aus
 value.VV_BLOOM_ENABLED.1=An
 option.VV_SHADOW_ENTITY_DIST=Entity-Schatten-Reichweite
-option.VV_SHADOW_ENTITY_DIST.comment=Mobs, Spieler und Block-Entities (Truhen, Schilder ...) werfen nur bis zu dieser Entfernung einen Sonnenschatten. 128 = ueberall in der Schattenreichweite.
-suffix.VV_SHADOW_ENTITY_DIST= Bloecke
+option.VV_SHADOW_ENTITY_DIST.comment=Mobs, Spieler und Block-Entities (Truhen, Schilder ...) werfen nur bis zu dieser Entfernung einen Sonnenschatten. 128 = überall in der Schattenreichweite.
+suffix.VV_SHADOW_ENTITY_DIST= Blöcke
+option.VV_VOL_RES=Volumetrik-Auflösung
+option.VV_VOL_RES.comment=Rasterfeinheit für Lichtstrahlen (God Rays) und Nebel. Bedrock: 128 x 72 wie Vibrant Visuals, Kanten der Strahlen etwas weicher/grober. Hoch: 256 x 144, feinere Strahlenkanten, kostet etwa 1 ms pro Bild.
+value.VV_VOL_RES.0=Bedrock
+value.VV_VOL_RES.1=Hoch
 
 screen.LIGHTING=Licht & Himmel
 screen.WATER=Wasser
@@ -44,22 +56,22 @@ option.VV_SKY_LIGHT=Himmelslicht
 option.VV_SKY_LIGHT.comment=Helligkeit des indirekten Lichts vom Himmel. 100 % = Bedrock.
 suffix.VV_SKY_LIGHT= %
 option.VV_AMBIENT_LIGHT=Grundhelligkeit
-option.VV_AMBIENT_LIGHT.comment=Mindesthelligkeit an dunklen Orten wie Hoehlen und Innenraeumen. 100 % = Bedrock.
+option.VV_AMBIENT_LIGHT.comment=Mindesthelligkeit an dunklen Orten wie Höhlen und Innenräumen. 100 % = Bedrock.
 suffix.VV_AMBIENT_LIGHT= %
 option.VV_SKY_BLUE=Himmelsblau
-option.VV_SKY_BLUE.comment=Staerke der blauen Streuung in der Atmosphaere. 100 % = Bedrock.
+option.VV_SKY_BLUE.comment=Stärke der blauen Streuung in der Atmosphäre. 100 % = Bedrock.
 suffix.VV_SKY_BLUE= %
-option.VV_WATER_RIPPLES=Wasser-Kraeuselung
-option.VV_WATER_RIPPLES.comment=Staerke der kleinen Wellen auf der Wasseroberflaeche. 100 % = Bedrock, 0 % = spiegelglatt.
+option.VV_WATER_RIPPLES=Wasser-Kräuselung
+option.VV_WATER_RIPPLES.comment=Stärke der kleinen Wellen auf der Wasseroberfläche. 100 % = Bedrock, 0 % = spiegelglatt.
 suffix.VV_WATER_RIPPLES= %
-option.VV_CAUSTICS_SIZE=Groesse der Lichtmuster
-option.VV_CAUSTICS_SIZE.comment=Groesse der Lichtmuster (Kaustiken) am Gewaesserboden in Bloecken. Bedrock: 2.
-suffix.VV_CAUSTICS_SIZE= Bloecke
+option.VV_CAUSTICS_SIZE=Größe der Lichtmuster
+option.VV_CAUSTICS_SIZE.comment=Größe der Lichtmuster (Kaustiken) am Gewässerboden in Blöcken. Bedrock: 2.
+suffix.VV_CAUSTICS_SIZE= Blöcke
 option.VV_CAUSTICS_SPEED=Tempo der Lichtmuster
-option.VV_CAUSTICS_SPEED.comment=Geschwindigkeit der Lichtmuster am Gewaesserboden. 100 % = Bedrock.
+option.VV_CAUSTICS_SPEED.comment=Geschwindigkeit der Lichtmuster am Gewässerboden. 100 % = Bedrock.
 suffix.VV_CAUSTICS_SPEED= %
 option.VV_TONEMAP=Tonemapping
-option.VV_TONEMAP.comment=Wie helle Bereiche auf den Bildschirm gebracht werden. Generisch ist der Bedrock-Standard, die anderen sind ebenfalls Bedrock-Varianten fuer Resource Packs.
+option.VV_TONEMAP.comment=Wie helle Bereiche auf den Bildschirm gebracht werden. Generisch ist der Bedrock-Standard, die anderen sind ebenfalls Bedrock-Varianten für Resource Packs.
 value.VV_TONEMAP.5=Generisch (Bedrock)
 value.VV_TONEMAP.1=Reinhard
 value.VV_TONEMAP.2=Reinhard (Luminanz)
@@ -68,13 +80,13 @@ value.VV_TONEMAP.4=ACES
 option.VV_CONTRAST=Kontrast
 option.VV_CONTRAST.comment=100 % = Bedrock-Farbgebung des jeweiligen Bioms.
 suffix.VV_CONTRAST= %
-option.VV_SATURATION=Saettigung
-option.VV_SATURATION.comment=100 % = Bedrock-Farbgebung des jeweiligen Bioms, 0 % = schwarz-weiss.
+option.VV_SATURATION=Sättigung
+option.VV_SATURATION.comment=100 % = Bedrock-Farbgebung des jeweiligen Bioms, 0 % = schwarz-weiß.
 suffix.VV_SATURATION= %
 option.VV_COLORED_LIGHT=Farbiges Blocklicht
-option.VV_COLORED_LIGHT.comment=Lichtquellen faerben ihr Licht nach ihrer Textur: Seelenfeuer tuerkis, Redstone rot, Amethyst violett. Helligkeit und Reichweite bleiben wie in Vanilla. Bedrock: aus (alle Lichter warm). Kostet etwas Leistung.
+option.VV_COLORED_LIGHT.comment=Lichtquellen färben ihr Licht nach ihrer Textur: Seelenfeuer türkis, Redstone rot, Amethyst violett. Helligkeit und Reichweite bleiben wie in Vanilla. Bedrock: aus (alle Lichter warm). Kostet etwas Leistung.
 value.VV_COLORED_LIGHT.0=Aus (Bedrock)
 value.VV_COLORED_LIGHT.1=An
-option.VV_COLORED_LIGHT_STRENGTH=Farbstaerke des Blocklichts
-option.VV_COLORED_LIGHT_STRENGTH.comment=Wie stark farbiges Blocklicht gefaerbt wird.
+option.VV_COLORED_LIGHT_STRENGTH=Farbstärke des Blocklichts
+option.VV_COLORED_LIGHT_STRENGTH.comment=Wie stark farbiges Blocklicht gefärbt wird.
 suffix.VV_COLORED_LIGHT_STRENGTH= %

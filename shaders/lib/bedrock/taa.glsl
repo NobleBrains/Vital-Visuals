@@ -51,9 +51,9 @@ vec3 vvTaaClip(vec3 hist, vec3 cur, vec3 lo, vec3 hi) {
         return hist;
     }
     vec3 dir = cur - hist;
-    float len = length(dir);
-    if (len > 0.0) {
-        dir /= len;
+    float lenSq = dot(dir, dir);
+    if (lenSq > 0.0) {
+        dir *= inversesqrt(lenSq);
     }
     float tNear = -65000.0;
     float tFar  =  65000.0;
@@ -80,8 +80,8 @@ vec3 vvTaaClip(vec3 hist, vec3 cur, vec3 lo, vec3 hi) {
 }
 
 // 9-tap Catmull-Rom history fetch at pixel position `pos` (pixel units, centres at +0.5).
-vec3 vvTaaSampleHistory(sampler2D hist, vec2 pos, vec2 viewSize) {
-    vec2 invSize = 1.0 / viewSize;
+// Returns rgb = interpolated history, a = centre-tap alpha (validity flag).
+vec4 vvTaaSampleHistoryAlpha(sampler2D hist, vec2 pos, vec2 invSize) {
     vec2 base = floor(pos - 0.5);
     vec2 f = clamp(pos - (base + 0.5), 0.0, 1.0);
     vec2 f2 = f * f;
@@ -94,17 +94,22 @@ vec3 vvTaaSampleHistory(sampler2D hist, vec2 pos, vec2 viewSize) {
     vec2 uv0  = (base - 0.5) * invSize;
     vec2 uv12 = (base + 0.5 + w2 / w12) * invSize;
     vec2 uv3  = (base + 2.5) * invSize;
+    vec4 c11 = textureLod(hist, vec2(uv12.x, uv12.y), 0.0);
     vec3 c =
         textureLod(hist, vec2(uv0.x,  uv0.y),  0.0).rgb * (w0.x  * w0.y)  +
         textureLod(hist, vec2(uv0.x,  uv12.y), 0.0).rgb * (w0.x  * w12.y) +
         textureLod(hist, vec2(uv0.x,  uv3.y),  0.0).rgb * (w0.x  * w3.y)  +
         textureLod(hist, vec2(uv12.x, uv0.y),  0.0).rgb * (w12.x * w0.y)  +
-        textureLod(hist, vec2(uv12.x, uv12.y), 0.0).rgb * (w12.x * w12.y) +
+        c11.rgb * (w12.x * w12.y) +
         textureLod(hist, vec2(uv12.x, uv3.y),  0.0).rgb * (w12.x * w3.y)  +
         textureLod(hist, vec2(uv3.x,  uv0.y),  0.0).rgb * (w3.x  * w0.y)  +
         textureLod(hist, vec2(uv3.x,  uv12.y), 0.0).rgb * (w3.x  * w12.y) +
         textureLod(hist, vec2(uv3.x,  uv3.y),  0.0).rgb * (w3.x  * w3.y);
-    return max(c, vec3(0.0));
+    return vec4(max(c, vec3(0.0)), c11.a);
+}
+
+vec3 vvTaaSampleHistory(sampler2D hist, vec2 pos, vec2 viewSize) {
+    return vvTaaSampleHistoryAlpha(hist, pos, 1.0 / viewSize).rgb;
 }
 
 #endif

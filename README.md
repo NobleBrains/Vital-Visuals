@@ -16,7 +16,7 @@ is lit, while keeping the vanilla feeling.
 - **Water** with reflections, waves and caustics
 - **Auto exposure and bloom**
 - **Overworld, Nether and End**, with **Distant Horizons** and **Voxy** support
-- **Profiles:** High, Steam Deck and Fast
+- **Profiles:** Standard, 1:1 Bedrock, Steam Deck and Fast
 
 ## Download & Installation
 

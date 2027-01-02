@@ -9,6 +9,7 @@ const ivec3 workGroups = ivec3(1, 1, 1);
 
 #include "/lib/data/bedrock_biome_volumetrics.glsl"
 #include "/lib/data/bedrock_biome_sky.glsl"
+#define VV_BIOME_MEDIUM_WRITE
 #include "/lib/bedrock/biome_medium.glsl"
 
 uniform int biome;
@@ -54,7 +55,9 @@ void main() {
     vec3 targetSkyAmbient;
     bedrockBiomeSkyAmbient(biome, targetSkyAmbient);
 
-    if (vvAirPhase.w < 0.5) {
+    bool invalid = !(vvAirPhase.w > 0.5) || any(isnan(vvAirAlbedoExt)) || any(isnan(vvSkyZenithRay))
+                || any(isnan(vvSunColIllum)) || any(isnan(vvBiomeColorGrade));
+    if (invalid) {
         float initUwSec = (isEyeInWater == 1) ? 0.0 : 0.0;
         float initFogEnd = bedrockWaterTransitionFogEnd(initUwSec, targetWaterFog.a);
         vvAirAlbedoExt      = targetAlbedoExt;

@@ -35,7 +35,7 @@ void voxy_emitFragment(VoxyFragmentParameters parameters) {
     outScene = vec4(albedoLin * simpleLight, 1.0);
     outAlbedo = vec4(albedoSrgb, 1.0);
     outNormal = vec4(viewN * 0.5 + 0.5, 1.0);
-    outMers = vec4(m.metalness, m.emissive, m.roughness, m.subsurface);
+    outMers = vec4(m.metalness, sqrt(m.emissive), m.roughness, m.subsurface);
     outLightmap = vec4(lm.x, lm.y, 1.0, 1.0);    // block light, sky light, AO, deferred-lit flag
     outGeomNormal = vec4(worldN * 0.5 + 0.5, 1.0);
 }

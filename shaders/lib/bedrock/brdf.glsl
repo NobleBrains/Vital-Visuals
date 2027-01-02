@@ -39,25 +39,21 @@ BedrockBrdfResult evaluateBedrockDirectBrdfSss(
         return outBrdf;
     }
 
+    const float invWrapDenom = 1.0 / ((1.0 + VV_SSS_DIFFUSE_WRAP) * (1.0 + VV_SSS_DIFFUSE_WRAP));
+
+    // Fully shadowed fast path: skip F0, H, Fresnel, GGX D/G entirely
+    if (shadow <= 0.0) {
+        if (subsurface > 0.0 && sssTransmittance > 0.0) {
+            float wrappedBack = max((-rawNdL + VV_SSS_DIFFUSE_WRAP) * invWrapDenom, 0.0);
+            outBrdf.diffuse = ((1.0 - metalness) * VV_INV_PI * subsurface * wrappedBack * sssTransmittance) * lightRadiance;
+        }
+        return outBrdf;
+    }
+
     vec3 F0 = mix(vec3(0.04), albedoLin, metalness);
     vec3 HSum = L + V;
     vec3 H = HSum * inversesqrt(max(dot(HSum, HSum), 1e-12));   // V == -L (looking along the light) gave NaN
-    float NdH = max(dot(N, H), 0.0);
     float VdH = max(dot(V, H), 0.0);
-
-    // Roughness floor 0.05 (line 489)
-    float r = max(roughness, 0.05);
-    float alpha = r * r;
-    float alpha2 = alpha * alpha;
-
-    // GGX Normal Distribution (lines 491-493, 500)
-    float denom = (alpha2 - 1.0) * NdH * NdH + 1.0;
-    float D = alpha2 / max(denom * denom * VV_PI, 1e-6);
-
-    // Schlick-GGX Geometry (lines 494, 500)
-    float k = alpha * 0.5;
-    float Gv = NdV / (NdV * (1.0 - k) + k + 1e-4);
-    float Gl = NdL / (NdL * (1.0 - k) + k + 1e-4);
 
     // Schlick Fresnel (lines 495-497)
     float omVdH = clamp(1.0 - VdH, 0.0, 1.0);
@@ -66,9 +62,8 @@ BedrockBrdfResult evaluateBedrockDirectBrdfSss(
 
     // Diffuse + Subsurface Scattering wrap (lines 498-499)
     vec3 kD = (vec3(1.0) - F) * (1.0 - metalness) * VV_INV_PI;
-    float wrapDenom = (1.0 + VV_SSS_DIFFUSE_WRAP) * (1.0 + VV_SSS_DIFFUSE_WRAP);
-    float wrappedFront = max((rawNdL + VV_SSS_DIFFUSE_WRAP) / wrapDenom, 0.0);
-    float wrappedBack  = max((-rawNdL + VV_SSS_DIFFUSE_WRAP) / wrapDenom, 0.0);
+    float wrappedFront = max((rawNdL + VV_SSS_DIFFUSE_WRAP) * invWrapDenom, 0.0);
+    float wrappedBack  = max((-rawNdL + VV_SSS_DIFFUSE_WRAP) * invWrapDenom, 0.0);
 
     vec3 frontDiff = kD * mix(NdL, wrappedFront, subsurface) * shadow;
     // Back-scatter is weighted by the thickness-based transmittance (line 498: * _6155), not by the
@@ -76,9 +71,24 @@ BedrockBrdfResult evaluateBedrockDirectBrdfSss(
     vec3 backDiff  = vec3(1.0 - metalness) * VV_INV_PI * (subsurface * wrappedBack) * sssTransmittance;
     outBrdf.diffuse = (frontDiff + backDiff) * lightRadiance;
 
-    // Specular (line 500)
+    // Specular (line 500): only evaluate GGX D/G on front-facing lit pixels
     if (NdL > 0.0) {
-        vec3 spec = (F * D * Gv * Gl) / max(4.0 * NdL * NdV + 1e-4, 1e-4);
+        float NdH = max(dot(N, H), 0.0);
+        // Roughness floor 0.05 (line 489)
+        float r = max(roughness, 0.05);
+        float alpha = r * r;
+        float alpha2 = alpha * alpha;
+
+        // GGX Normal Distribution (lines 491-493, 500)
+        float denom = (alpha2 - 1.0) * NdH * NdH + 1.0;
+        float D = alpha2 / max(denom * denom * VV_PI, 1e-12);
+
+        // Schlick-GGX Geometry (lines 494, 500)
+        float k = alpha * 0.5;
+        float Gv = NdV / (NdV * (1.0 - k) + k + 1e-4);
+        float Gl = NdL / (NdL * (1.0 - k) + k + 1e-4);
+
+        vec3 spec = (F * D * Gv * Gl) / (4.0 * NdL * NdV + 1e-4);
         outBrdf.specular = spec * NdL * shadow * lightRadiance;
     }
 

@@ -31,8 +31,19 @@ uniform float rainStrength;
 uniform float thunderStrength;
 uniform float frameTimeCounter;
 uniform float alphaTestRef;
+#if !defined(VV_DIM_OVERWORLD)
 uniform ivec2 eyeBrightnessSmooth;
+#endif
 uniform vec3 fogColor;
+#if defined(VV_DIM_OVERWORLD)
+uniform int isEyeInWater;
+uniform sampler3D vvVolScatterSampler;
+uniform float viewWidth;
+uniform float viewHeight;
+#include "/lib/bedrock/water.glsl"
+#include "/lib/bedrock/volumetrics.glsl"
+#define VV_HAS_UNDERWATER_MEDIA
+#endif
 #include "/lib/lod/lod_depth.glsl"
 #include "/lib/bedrock/forward_translucent.glsl"
 #include "/lib/bedrock/water_dist.glsl"
@@ -45,7 +56,6 @@ in vec3 vTangent;
 in float vTangentSign;
 in vec3 vViewPos;
 in vec3 vWorldPos;
-in float vIsWater;
 flat in float vBlockId;
 #include "/lib/iris/emissive_fallback.glsl"
 
@@ -70,23 +80,31 @@ void main() {
 #endif
     vec4 tex = texture(gtexture, vTexCoord);
     float alpha = tex.a * vColor.a;
-    if (alpha < alphaTestRef) {
+    if (alpha < max(alphaTestRef, 0.004)) {
         discard;
     }
 
-    vec2 lm = clamp((vLmCoord - (0.5 / 16.0)) * (16.0 / 15.0), 0.0, 1.0);
+    vec2 lm = vLmCoord;
+    float viewDist = length(vViewPos);
+    vec3 N = normalize(vNormal);
 
-    if (vIsWater > 0.5) {
-        vec3 N = normalize(vNormal);
-        vec3 T = normalize(vTangent - N * dot(vTangent, N));
-        vec3 B = cross(N, T) * vTangentSign;
-        mat3 tbnView = mat3(T, B, N);
-        vec3 waveViewN = computeBedrockWaterNormalFromTexture(gtexture, vTexCoord, tbnView, N, length(vViewPos));
+    if (abs(vBlockId - 10008.0) < 0.5) {
+        vec3 waveViewN = N;
+#if VV_WATER_RIPPLES > 0
+        if (viewDist < 48.0) {
+            vec3 Traw = vTangent - N * dot(vTangent, N);
+            float tLen2 = dot(Traw, Traw);
+            vec3 T = (tLen2 > 1e-6) ? (Traw * inversesqrt(tLen2))
+                                    : normalize(cross(abs(N.y) < 0.99 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0), N));
+            vec3 B = cross(N, T) * vTangentSign;
+            waveViewN = computeBedrockWaterNormalFromTexture(gtexture, vTexCoord, mat3(T, B, N), N, viewDist);
+        }
+#endif
 
         // Leave opaque HDR colortex0 untouched (alpha=0) so composite1.fsh shades refraction/extinction/SSR
         outScene = vec4(0.0, 0.0, 0.0, 0.0);
         outNormal = vec4(waveViewN * 0.5 + 0.5, 1.0);
-        outWaterDist = vec4(vvEncodeWaterDist(length(vViewPos)), 0.0, 1.0);
+        outWaterDist = vec4(vvEncodeWaterDist(viewDist), 0.0, 1.0);
         // colortex4.b = 0.5 marks water pixels cleanly for composite1.fsh
         outLightmap = vec4(lm.x, lm.y, 0.5, 1.0);
         outFrontColor = vec4(0.0, 0.0, 0.0, 1.0);   // reset: translucents drawn so far lie behind this water
@@ -99,7 +117,7 @@ void main() {
     vec3 albedoLin = pow(max(tex.rgb * vColor.rgb, vec3(0.0)), vec3(2.2));
     vec4 specSample = texture(specular, vTexCoord);
     BedrockMers m = vvMaterialFallback(decodeLabPbrMers(specSample), specSample, tex.rgb, vBlockId);
-    vec3 N = normalize(vNormal);
+    vec3 worldNormal = normalize(mat3(gbufferModelViewInverse) * N);
 
     // Pixel-aligned directional shadow (Overworld only)
     float shadow = 1.0;
@@ -107,14 +125,19 @@ void main() {
     if (lm.y > 1e-4) {
         float brTime = fract(sunAngle - 0.25);
         vec3 L = normalize(vvDirectionalIsSun(brTime) ? sunPosition : moonPosition);
-        vec3 worldNormal = normalize(mat3(gbufferModelViewInverse) * N);
         vec3 worldLightDir = normalize(mat3(gbufferModelViewInverse) * L);
         vec3 quantPlayerPos = quantizeBedrockWorldPos(vWorldPos, worldNormal) - cameraPosition;
-        shadow = sampleBedrockShadow(quantPlayerPos, worldNormal, worldLightDir, length(vViewPos));
+        shadow = sampleBedrockShadow(quantPlayerPos, worldNormal, worldLightDir, viewDist);
     }
 #endif
-    VV_SET_BLOCK_TINT(vWorldPos, normalize(mat3(gbufferModelViewInverse) * N));
+    VV_SET_BLOCK_TINT(vWorldPos, worldNormal);
     vec3 color = shadeBedrockForwardTranslucent(albedoLin, m, N, vViewPos, lm, shadow, VV_FOG_FAR);
+#if defined(VV_DIM_OVERWORLD)
+    if (isEyeInWater == 1) {
+        vec4 vol = sampleBedrockVolumetrics(vvVolScatterSampler, gl_FragCoord.xy / vec2(viewWidth, viewHeight), -vViewPos.z);
+        color = max(color * vol.a + vol.rgb, vec3(0.0));
+    }
+#endif
 
     outScene = vec4(max(color, vec3(0.0)), alpha);
     outNormal = vec4(0.0);

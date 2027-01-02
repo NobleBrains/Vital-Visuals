@@ -1,14 +1,12 @@
 #version 330 compatibility
 #define VV_DIM_OVERWORLD
 
-#include "/lib/iris/color.glsl"
 #include "/lib/iris/mers.glsl"
 
 uniform sampler2D gtexture;
 uniform sampler2D specular;
 uniform sampler2D normals;
 uniform float alphaTestRef;
-uniform mat4 gbufferModelViewInverse;
 uniform int blockEntityId;
 uniform float frameTimeCounter;
 uniform float viewHeight;
@@ -17,8 +15,8 @@ in vec2 vTexCoord;
 in vec2 vLmCoord;
 in vec4 vColor;
 in vec3 vNormal;
+in vec3 vGeomWorldN;
 in mat3 vTBN;
-in vec3 vViewPos;
 
 /* RENDERTARGETS: 0,1,2,3,4,13 */
 layout(location = 0) out vec4 outScene;
@@ -96,20 +94,16 @@ void main() {
     }
 
     vec3 albedoSrgb = tex.rgb * vColor.rgb;
-    vec3 albedoLin = pow(max(albedoSrgb, vec3(0.0)), vec3(2.2));
-    vec2 lm = clamp((vLmCoord - (0.5 / 16.0)) * (16.0 / 15.0), 0.0, 1.0);
-    float ao = vColor.a;
+    vec2 lm = vLmCoord;
 
     BedrockMers mers = decodeLabPbrMers(texture(specular, vTexCoord));
     vec3 N = decodeLabPbrNormal(texture(normals, vTexCoord), vTBN, vNormal);
 
-    float simpleLight = max(0.08, max(lm.x, lm.y)) * ao;
-    outScene = vec4(albedoLin * simpleLight, tex.a);
+    outScene = vec4(0.0);
     outAlbedo = vec4(albedoSrgb, tex.a);
     outNormal = vec4(N * 0.5 + 0.5, 1.0);
-    outMers = vec4(mers.metalness, mers.emissive, mers.roughness, mers.subsurface);
+    outMers = vec4(mers.metalness, sqrt(mers.emissive), mers.roughness, mers.subsurface);
     // B = 1: 0.5 is the water flag of composite1.fsh (see lib/iris/gbuffer_opaque.fsh)
     outLightmap = vec4(lm.x, lm.y, 1.0, 1.0);
-    vec3 geomWorldN = normalize(mat3(gbufferModelViewInverse) * vNormal);
-    outGeomNormal = vec4(geomWorldN * 0.5 + 0.5, 1.0);
+    outGeomNormal = vec4(normalize(vGeomWorldN) * 0.5 + 0.5, 1.0);
 }

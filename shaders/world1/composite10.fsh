@@ -1,6 +1,5 @@
 #version 430 compatibility
 #define VV_DIM_END
-#include "/lib/bedrock/exposure.glsl"
 #include "/lib/bedrock/bloom.glsl"
 
 uniform sampler2D colortex0;
@@ -13,6 +12,6 @@ in vec2 vTexCoord;
 layout(location = 0) out vec4 outBloom;
 
 void main() {
-    vec3 c = bloomThresholdedDownsample(colortex0, vTexCoord, vec2(viewWidth, viewHeight), 1.0, getBedrockAvgLuminance());
+    vec3 c = bloomThresholdedDownsample(colortex0, vTexCoord, vec2(viewWidth, viewHeight), 1.0, 0.0);
     outBloom = vec4(c, 1.0);
 }

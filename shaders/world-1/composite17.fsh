@@ -13,8 +13,7 @@ in vec2 vTexCoord;
 layout(location = 0) out vec4 outBloom;
 
 void main() {
-    vec2 downUv = min(vTexCoord * 0.0625, bloomMaxUv(vec2(viewWidth, viewHeight), 0.0625));
-    vec3 baseMip = texture(colortex8, downUv).rgb;
+    vec3 baseMip = texelFetch(colortex8, ivec2(gl_FragCoord.xy), 0).rgb;
     vec3 upMip   = bloomDfUpsample(colortex11, vTexCoord, vec2(viewWidth, viewHeight), 0.03125);
     outBloom = vec4(baseMip + upMip, 1.0);
 }

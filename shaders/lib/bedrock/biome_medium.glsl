@@ -14,7 +14,12 @@ const float VV_BIOME_BLEND_TAU = 2.0;
 
 // Voxy LOD shaders (VOXY_PATCH): Voxy declares this buffer itself from voxy.json "ssbos" (binding 2, same members)
 #ifndef VOXY_PATCH
-layout(std430, binding = 2) buffer VitalBiomeMediumBuffer {
+#ifdef VV_BIOME_MEDIUM_WRITE
+#define VV_BIOME_MEDIUM_QUAL
+#else
+#define VV_BIOME_MEDIUM_QUAL readonly
+#endif
+layout(std430, binding = 2) VV_BIOME_MEDIUM_QUAL buffer VitalBiomeMediumBuffer {
     vec4 vvAirAlbedoExt;     // rgb = air scattering albedo, a = extinction per block
     vec4 vvAirPhase;         // x = HG g (air), y = underwaterSeconds, z = activeWaterFogEnd, w = 1.0 once initialized
     vec4 vvWaterFogColEnd;   // rgb = linear water fog color, a = water fog_end (meters)
@@ -48,6 +53,10 @@ bool vvDirectionalIsSun(float brTime) { return cos(6.28318531 * brTime) > 0.0; }
 // Moon as directional light just above the horizon: t13 / t23 (moonDir.y +0.061) 0.278 / 0.4 = 0.179 / 0.258 = 0.695,
 // full from t14 (y 0.342). Linear ramp fitted to that one elevation — shape UNVERIFIED.
 float vvMoonDirectionalFade(float brTime) { return clamp(-cos(6.28318531 * brTime) / 0.0872, 0.0, 1.0); }
+// Sun as directional light over its last 5 degrees above the horizon: fades to 0 at the sun -> moon switch (mirror of
+// the moon ramp). Bedrock keeps the full SunColor.w down to the horizon and then switches to the moon, which made
+// sun-facing slopes and the clouds drop abruptly at sunset (Java tick ~12783) and jump at sunrise.
+float vvSunDirectionalFade(float brTime) { return clamp(cos(6.28318531 * brTime) / 0.0872, 0.0, 1.0); }
 
 float vvGetBiomeFogCeiling() {
     return vvBiomeSkyValid() ? max(vvSkyMisc.w, 64.0) : 320.0;

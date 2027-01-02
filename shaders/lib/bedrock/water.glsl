@@ -62,11 +62,13 @@ float evaluateBedrockCaustics(
     int frame = int(mod(floor(time / VV_CAUSTICS_FRAME_LENGTH), 64.0));
     vec2 uvTile = fract(worldPos.xz * VV_CAUSTICS_SCALE);
     // Crisp 16x16 texel-aligned sampling (32x32 frame at scale 0.5 -> exact 16x16 pixels/block)
-    ivec2 texel = clamp(ivec2(floor(uvTile * 32.0)), ivec2(0), ivec2(31));
+    ivec2 texel = min(ivec2(floor(uvTile * 32.0)), ivec2(31));
     float cTex = texelFetch(causticsTex, ivec2(texel.x, frame * 32 + texel.y), 0).r;
 
-    // Exact Bedrock formula (line 63): pow((cTex * 2.0) * upMask, power) * (power + 1.0)
-    float mult = pow((cTex * 2.0) * upMask, VV_CAUSTICS_POWER) * (VV_CAUSTICS_POWER + 1.0);
+    // Exact Bedrock formula (line 63): pow((cTex * 2.0) * upMask, 1.0) * 2.0 == cTex * upMask * 4.0
+    float mult = (VV_CAUSTICS_POWER == 1.0)
+        ? (cTex * upMask * 4.0)
+        : (pow((cTex * 2.0) * upMask, VV_CAUSTICS_POWER) * (VV_CAUSTICS_POWER + 1.0));
     return mult * sunFade;
 }
 
@@ -81,6 +83,17 @@ vec3 vvUnderwaterFogRadiance(float brTime) {
 float vvUnderwaterFogFactor(float dist) {
     float f = clamp(dist / max(vvGetActiveWaterFogEnd(), 0.25), 0.0, 1.0);
     return f * f * (3.0 - 2.0 * f);
+}
+
+// Ambient floor of the water volume: the dimension ambient deferred uses for terrain
+vec3 vvWaterDimAmbient() {
+#if defined(VV_DIM_NETHER)
+    return vec3(VV_NETHER_AMBIENT);
+#elif defined(VV_DIM_END)
+    return vec3(VV_END_AMBIENT);
+#else
+    return vec3(VV_OVERWORLD_AMBIENT);
+#endif
 }
 
 // Underside of the water surface seen from below (DeferredWater/WaterSurface/Fragment_30cb1a9bb8.glsl, eid 12489 of
@@ -107,8 +120,140 @@ vec3 shadeBedrockWaterUnderside(
         T = 0.98 - 0.98 * (m2 * m2 * m);
     }
     float F = 1.0 - T;
+#if defined(VV_DIM_OVERWORLD)
     vec3 surface = vol.rgb + vvUnderwaterFogRadiance(brTime) * (vvUnderwaterFogFactor(waterDist) * vol.a);
+#else
+    vec3 surface = vol.rgb + vvWaterDimAmbient() * (0.25 * vol.a);
+#endif
     return sceneBehind * T + surface * F;
+}
+
+vec3 shadeBedrockWaterSurfaceFast(
+    vec3 opaqueRadiance,
+    float waterDist,
+    float opaqueDist,
+    vec3 worldViewDir,
+    vec3 worldNormal,
+    vec3 worldSunDir,
+    vec3 worldMoonDir,
+    float waterSkyLight,
+    float waterBlockLight,
+    vec3 sunCol,
+    vec3 moonCol,
+    float sunIllumDirect,
+    float moonIllumDirect,
+    float skyIntensity,
+    bool useSun,
+    vec3 directLightRad,
+    vec3 dimAmbient,
+    BedrockSkyParams skyP,
+    vec3 ssrColor,
+    float ssrConfidence,
+    float waterShadow,
+    vec4 cloudRefl,
+    vec3 reflAdd
+) {
+    float thickness = max(opaqueDist - waterDist, 0.0);
+
+    // 1. Spectral absorption + volume scatter transmittance combined into one vec4 exp2()
+    vec4 trans4 = exp2(vec4(-VV_WATER_EXTINCTION, -VV_WATER_SCAT_ALBEDO) * (thickness * 1.44269504));
+    vec3 transmittance = trans4.rgb;
+    float volTrans = trans4.a;
+
+    // 2. Water volume single-scattering
+#if !defined(VV_DIM_OVERWORLD)
+    sunIllumDirect = 0.0;
+    moonIllumDirect = 0.0;
+    skyIntensity = 0.0;
+#endif
+    float sky2 = waterSkyLight * waterSkyLight;
+    float sky5 = sky2 * sky2 * waterSkyLight;
+
+    vec3 blockAmbient = bedrockBlockAmbient(waterBlockLight);
+    float volSkyLinear = mix(0.25, 1.0, waterSkyLight) * smoothstep(0.0, 0.12, waterSkyLight);
+    vec3 skyAmbient = vec3(0.083125, 0.49386, 0.860588) * (skyIntensity * volSkyLinear);
+
+    vec3 directVolumeLight = vec3(0.0);
+    if (sky5 > 1e-6) {
+        float sunUp  = max(worldSunDir.y, 0.0);
+        float moonUp = max(worldMoonDir.y, 0.0);
+        const float hgG = 0.6;
+        const float hgG2 = hgG * hgG;
+        const float hgNum = VV_INV_4PI * (1.0 - hgG2);
+        vec3 volDirSum = vec3(0.0);
+        if (sunIllumDirect * sunUp > 0.0) {
+            float sunDenom = max(1.0 + hgG2 - 2.0 * hgG * dot(worldViewDir, worldSunDir), 1e-4);
+            float invS = inversesqrt(sunDenom);
+            volDirSum += sunCol * (sunIllumDirect * sunUp * hgNum * invS * invS * invS);
+        }
+        if (moonIllumDirect * moonUp > 0.0) {
+            float moonDenom = max(1.0 + hgG2 - 2.0 * hgG * dot(worldViewDir, worldMoonDir), 1e-4);
+            float invM = inversesqrt(moonDenom);
+            volDirSum += moonCol * (moonIllumDirect * moonUp * hgNum * invM * invM * invM);
+        }
+        directVolumeLight = volDirSum * sky5;
+    }
+    vec3 ambientVolumeLight = max(blockAmbient + skyAmbient, dimAmbient) * VV_INV_4PI;
+    vec3 scatterLight = directVolumeLight + ambientVolumeLight;
+
+    vec3 inScatter = VV_WATER_ALBEDO * (1.0 - volTrans) * scatterLight;
+    vec3 refracted = opaqueRadiance * transmittance + inScatter;
+
+    // 3. Fresnel reflection (F0 = 0.02, Schlick)
+    float NdV = clamp(dot(worldNormal, -worldViewDir), 0.0, 1.0);
+    float om = 1.0 - NdV;
+    float om2 = om * om;
+    float fresnel = VV_WATER_F0 + (1.0 - VV_WATER_F0) * (om2 * om2 * om);
+
+    // Sky reflection fallback (skip evaluateBedrockSkyFast when skyFade == 0 or SSR fully covers the pixel)
+    float ssrConf = clamp(ssrConfidence, 0.0, 1.0);
+    float skyFade = smoothstep(VV_IBL_FADE_END, VV_IBL_FADE_START, waterSkyLight);
+    vec3 skyRefl = vec3(0.0);
+    if (skyFade > 1e-4 && ssrConf < 0.9999) {
+#if defined(VV_DIM_OVERWORLD)
+        vec3 R = reflect(worldViewDir, worldNormal);
+        if (R.y < 0.05) {
+            R.y = 0.05;
+            R = normalize(R);
+        }
+        skyRefl = evaluateBedrockSkyFast(R, worldSunDir, worldMoonDir, skyP);
+        skyRefl = mix(skyRefl, cloudRefl.rgb, cloudRefl.a) * skyFade;   // clouds: lib/bedrock/cloud_reflect.glsl
+#elif defined(VV_DIM_END)
+        skyRefl = (VV_FOG_END_COLOR + VV_END_SKY_MEAN) * skyFade;
+#else
+        skyRefl = dimAmbient * skyFade;
+#endif
+    }
+
+    vec3 reflection = mix(skyRefl, ssrColor, ssrConf) + reflAdd;   // reflAdd: lightning (cloud_reflect.glsl)
+
+    // 4. Direct sun/moon GGX specular sparkle on water waves (exact match to evaluateBedrockDirectBrdf roughness 0.06, F0 0.04)
+    vec3 directSpec = vec3(0.0);
+#if defined(VV_DIM_OVERWORLD)
+    if (waterSkyLight > 1e-4 && waterShadow > 0.0 && dot(directLightRad, directLightRad) > 0.0) {
+        vec3 L_world = useSun ? worldSunDir : worldMoonDir;
+        float NdL = max(dot(worldNormal, L_world), 0.0);
+        if (NdL > 0.0) {
+            vec3 HSum = L_world - worldViewDir;
+            vec3 H = HSum * inversesqrt(max(dot(HSum, HSum), 1e-12));
+            float NdH = max(dot(worldNormal, H), 0.0);
+            float VdH = max(dot(-worldViewDir, H), 0.0);
+            const float alpha2 = 1.296e-5; // (0.06^2)^2
+            const float k = 0.0018;        // 0.06^2 * 0.5
+            float denom = (alpha2 - 1.0) * NdH * NdH + 1.0;
+            float D = alpha2 / max(denom * denom * VV_PI, 1e-12);
+            float Gv = NdV / (NdV * (1.0 - k) + k + 1e-4);
+            float Gl = NdL / (NdL * (1.0 - k) + k + 1e-4);
+            float omVdH = clamp(1.0 - VdH, 0.0, 1.0);
+            float omVdH2 = omVdH * omVdH;
+            float F = 0.04 + 0.96 * (omVdH2 * omVdH2 * omVdH);
+            float spec = (F * D * Gv * Gl) / (4.0 * NdL * NdV + 1e-4);
+            directSpec = directLightRad * (spec * NdL * waterShadow);
+        }
+    }
+#endif
+
+    return mix(refracted, reflection, fresnel) + directSpec;
 }
 
 vec3 shadeBedrockWaterSurface(
@@ -130,79 +275,21 @@ vec3 shadeBedrockWaterSurface(
     float ssrConfidence,
     float waterShadow
 ) {
-    float thickness = max(opaqueDist - waterDist, 0.0);
-
-    // 1. Spectral absorption transmittance (WaterExtinction line 119: [0.309, 0.061, 0.041])
-    vec3 transmittance = exp(-VV_WATER_EXTINCTION * thickness);
-
-    // 2. Water volume single-scattering (matches underwater 3D Froxel PopulateVolume seamlessly:
-    //    WaterAlbedoExtinction = [0.022877, 0.254416, 0.927091, 0.112349], phase 1/(4*pi))
     float sunIllumOrbital  = vvSunIlluminance(brTime);
     float moonIllumOrbital = vvMoonIlluminance(brTime);
     float sunIllumDirect   = sunIllumOrbital  * (1.0 - rainStrength);
     float moonIllumDirect  = moonIllumOrbital * (1.0 - rainStrength);
     vec3 sunCol  = vvSunColor(brTime);
     vec3 moonCol = vvMoonColor(brTime);
-
-    vec3 skyTint = vec3(0.083125, 0.49386, 0.860588);
     float skyIntensity = VV_SKY_INDIRECT_MULT * (sunIllumOrbital + moonIllumOrbital);
-    float sky2 = waterSkyLight * waterSkyLight;
-    float sky5 = sky2 * sky2 * waterSkyLight;
-
-    vec3 blockAmbient = bedrockBlockAmbient(waterBlockLight);
-    // Bedrock PopulateVolume scales water volume sky ambient linearly (not sky^5), so shaded cave-mouth water
-    // stays rich deep ocean blue instead of dropping abruptly to pitch black while sealed caves (sky=0) stay dark
-    float volSkyLinear = mix(0.25, 1.0, waterSkyLight) * smoothstep(0.0, 0.12, waterSkyLight);
-    vec3 skyAmbient   = skyTint * (skyIntensity * volSkyLinear);
-
-    // Forward-scattered direct sunlight (exact Bedrock Henyey-Greenstein g = 0.6!) + isotropic sky ambient (1/(4*pi))
-    float sunUp  = max(worldSunDir.y, 0.0);
-    float moonUp = max(worldMoonDir.y, 0.0);
-    float hgG = 0.6;
-    float hgG2 = hgG * hgG;
-    float sunDenom  = max(1.0 + hgG2 - 2.0 * hgG * dot(worldViewDir, worldSunDir), 1e-4);
-    float moonDenom = max(1.0 + hgG2 - 2.0 * hgG * dot(worldViewDir, worldMoonDir), 1e-4);
-    float sunPhase  = (VV_INV_4PI * (1.0 - hgG2)) / (sunDenom  * sqrt(sunDenom));
-    float moonPhase = (VV_INV_4PI * (1.0 - hgG2)) / (moonDenom * sqrt(moonDenom));
-    vec3 directVolumeLight = (sunCol * sunIllumDirect * sunUp * sunPhase + moonCol * moonIllumDirect * moonUp * moonPhase) * sky5;
-    vec3 ambientVolumeLight = max(blockAmbient + skyAmbient, vec3(VV_OVERWORLD_AMBIENT)) * VV_INV_4PI;
-    vec3 scatterLight = directVolumeLight + ambientVolumeLight;
-
-    float volTrans = exp(-VV_WATER_SCAT_ALBEDO * thickness);
-    vec3 inScatter = VV_WATER_ALBEDO * (1.0 - volTrans) * scatterLight;
-    vec3 refracted = opaqueRadiance * transmittance + inScatter;
-
-    // 3. Fresnel reflection (F0 = 0.02, Schlick)
-    float NdV = clamp(dot(worldNormal, -worldViewDir), 0.0, 1.0);
-    float om = 1.0 - NdV;
-    float om2 = om * om;
-    float fresnel = VV_WATER_F0 + (1.0 - VV_WATER_F0) * (om2 * om2 * om);
-
-    // Sky reflection fallback (fades out below skyLight 12/15 so cave water never reflects bright sky)
-    float skyFade = smoothstep(VV_IBL_FADE_END, VV_IBL_FADE_START, waterSkyLight);
-    vec3 R = reflect(worldViewDir, worldNormal);
-    R.y = max(R.y, 0.05);
-    vec3 skyRefl = evaluateBedrockSky(normalize(R), worldSunDir, worldMoonDir, brTime, rainStrength, thunderStrength)
-                 * skyFade;
-
-    // Blend SSR (terrain/trees/icebergs) over sky reflection
-    vec3 reflection = mix(skyRefl, ssrColor, clamp(ssrConfidence, 0.0, 1.0));
-
-    // 4. Direct sun/moon GGX specular sparkle on water waves
-    vec3 directSpec = vec3(0.0);
-    if (waterSkyLight > 1e-4) {
-        bool useSun = vvDirectionalIsSun(brTime);
-        vec3 L_world = useSun ? worldSunDir : worldMoonDir;
-        vec3 lightRad = useSun ? (sunCol * sunIllumDirect) : (moonCol * moonIllumDirect * vvMoonDirectionalFade(brTime));
-        float NdL = max(dot(worldNormal, L_world), 0.0);
-        if (NdL > 0.0) {
-            BedrockBrdfResult specBrdf = evaluateBedrockDirectBrdf(
-                worldNormal, -worldViewDir, L_world,
-                vec3(0.02), 0.0, 0.06, 0.0, waterShadow, lightRad
-            );
-            directSpec = specBrdf.specular;
-        }
-    }
-
-    return mix(refracted, reflection, fresnel) + directSpec;
+    bool useSun = vvDirectionalIsSun(brTime);
+    vec3 lightRad = useSun ? (sunCol * sunIllumDirect * vvSunDirectionalFade(brTime))
+                           : (moonCol * moonIllumDirect * vvMoonDirectionalFade(brTime));
+    BedrockSkyParams skyP = buildBedrockSkyParams(brTime, rainStrength, thunderStrength);
+    return shadeBedrockWaterSurfaceFast(
+        opaqueRadiance, waterDist, opaqueDist, worldViewDir, worldNormal,
+        worldSunDir, worldMoonDir, waterSkyLight, waterBlockLight,
+        sunCol, moonCol, sunIllumDirect, moonIllumDirect, skyIntensity,
+        useSun, lightRad, vvWaterDimAmbient(), skyP, ssrColor, ssrConfidence, waterShadow, vec4(0.0), vec3(0.0)
+    );
 }

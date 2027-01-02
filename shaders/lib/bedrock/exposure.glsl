@@ -23,7 +23,12 @@ const float VV_EXPOSURE_MIN_LUM   = 0.015625; // exp2(-6.0)
 const float VV_EXPOSURE_MAX_LUM   = 2.0;      // exp2(1.0)
 const float VV_EXPOSURE_KEY_VALUE = 1.0;      // exp2(0.0)
 
-layout(std430, binding = 0) buffer VitalExposureBuffer {
+#ifdef VV_EXPOSURE_WRITE
+#define VV_EXPOSURE_QUAL
+#else
+#define VV_EXPOSURE_QUAL readonly
+#endif
+layout(std430, binding = 0) VV_EXPOSURE_QUAL buffer VitalExposureBuffer {
     // x: clamped adapted avgLum [0.125, 16.0] (for ColorPostProcessing & Bloom)
     // y: unclamped adapted avgLum (for Local Exposure anchor)
     // z: 1.0 once initialized

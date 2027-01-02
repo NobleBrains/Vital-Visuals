@@ -26,10 +26,18 @@
     const float VV_RENDER_SCALE = float(VV_RESOLUTION) / 100.0;
 #endif
 #define VV_LOCAL_EXPOSURE 1 // [0 1]
+// Strength of the local exposure in % (100 = Bedrock, profile BEDROCK). It lifts dark image regions toward the average
+// brightness, which makes Bedrock VV read close to fullbright; the STANDARD profile uses 0 (shaded walls and dark
+// blocks stay dark, about the contrast of other Java shader packs).
+#define VV_LOCAL_EXPOSURE_STRENGTH 0 // [0 25 50 75 100]
 // Performance (Steam Deck / Fast profiles): entities / block entities beyond this many blocks cast no sun shadow
 // (128 = all inside the shadow range)
 #define VV_SHADOW_ENTITY_DIST 128 // [16 24 32 48 64 128]
 #define VV_BLOOM_ENABLED 1 // [0 1]
+// Clouds mirrored in water where the screen-space reflection finds nothing (Standard look; off in 1:1 Bedrock)
+#define VV_CLOUD_REFLECTIONS 1 // [0 1]
+// Volumetric light grid (god rays, fog): 0 = 128 x 72 x 64 froxels (Bedrock), 1 = 256 x 144 x 64 (finer ray edges)
+#define VV_VOL_RES 1 // [0 1]
 
 // ---- Look options. Every default is the Bedrock Vibrant Visuals value (bedrock_config / RenderDoc captures). ----
 // Light & shadows

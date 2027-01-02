@@ -6,7 +6,8 @@ uniform sampler2D gtexture;
 in vec2 vTexCoord;
 
 void main() {
-    if (texture(gtexture, vTexCoord).a < 0.1) {
+    vec4 tex = texture(gtexture, vTexCoord);
+    if (tex.a < 0.1) {
         discard;
     }
 }

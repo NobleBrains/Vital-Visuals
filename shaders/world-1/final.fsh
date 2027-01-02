@@ -29,6 +29,8 @@ uniform float viewWidth;
 uniform float viewHeight;
 
 in vec2 vTexCoord;
+flat in mat3 vColorTempMatScaled;
+flat in vec4 vGradeParams;
 
 layout(location = 0) out vec4 fragColor;
 
@@ -91,21 +93,22 @@ void main() {
     //   -> ColorPostProcessing (here)
 #ifdef VV_BILINEAR_UPSCALE
     // Bedrock ColorPostProcess: bilinear fetch of the low-res colour texture
-    vec2 upUv = min(vTexCoord * VV_RENDER_SCALE, bloomMaxUv(vec2(viewWidth, viewHeight), VV_RENDER_SCALE));
-    vec3 hdr = max(texture(colortex14, upUv).rgb, vec3(0.0));
+    vec2 upUv = min(vTexCoord * bloomSrcSpan(vec2(viewWidth, viewHeight), VV_RENDER_SCALE),
+                    bloomMaxUv(vec2(viewWidth, viewHeight), VV_RENDER_SCALE));
+    vec3 hdr = vvSanitizeHdr(texture(colortex14, upUv).rgb);
 #elif VV_TAA == 1
-    vec3 hdr = max(texture(colortex15, vTexCoord).rgb, vec3(0.0));
+    vec3 hdr = vvSanitizeHdr(texelFetch(colortex15, ivec2(gl_FragCoord.xy), 0).rgb);
 #else
     // Without TAA composite23 is disabled (shaders.properties): composite22's HDR result directly
-    vec3 hdr = max(texture(colortex14, vTexCoord).rgb, vec3(0.0));
+    vec3 hdr = vvSanitizeHdr(texelFetch(colortex14, ivec2(gl_FragCoord.xy), 0).rgb);
 #endif
 
-    BedrockColorGradingParams grading = defaultBedrockColorGrading();
-    vec4 biomeGrade = vvGetBiomeColorGrade();
-    grading.temperatureKelvin = biomeGrade.x;
-    grading.contrast          = vec3(biomeGrade.y * float(VV_CONTRAST) / 100.0);
-    grading.saturation        = vec3(biomeGrade.z * float(VV_SATURATION) / 100.0);
-    grading.gamma             = vec3(biomeGrade.w);
-    vec3 outColor = bedrockColorPostProcess(hdr, getBedrockAvgLuminance(), VV_EXPOSURE_KEY_VALUE, grading);
+    vec3 outColor = bedrockColorPostProcessPrecomputed(
+        hdr, vColorTempMatScaled, vGradeParams.x, 0.18 * VV_EXPOSURE_KEY_VALUE,
+        vGradeParams.y, vGradeParams.z, vGradeParams.w
+    );
+    float d0 = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+    float d1 = fract(52.9829189 * fract(dot(gl_FragCoord.xy + vec2(17.0, 31.0), vec2(0.06711056, 0.00583715))));
+    outColor = clamp(outColor + (d0 - d1) * (0.5 / 255.0), 0.0, 1.0);
     fragColor = vec4(outColor, 1.0);
 }

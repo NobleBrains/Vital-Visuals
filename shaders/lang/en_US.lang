@@ -1,7 +1,8 @@
-profile.HIGH=High (1:1 Bedrock)
+profile.STANDARD=Standard
+profile.BEDROCK=1:1 Bedrock
 profile.STEAM_DECK=Steam Deck (60 FPS)
 profile.FAST=Fast (90 FPS / Low Power)
-profile.comment=High: 1:1 Vibrant Visuals reference. Steam Deck: optimized for 800p 60 FPS on Steam Deck OLED. Fast: max FPS without water SSR.
+profile.comment=Standard: full quality with the Vital Visuals look (darker shade and dark blocks). 1:1 Bedrock: same quality, exact Vibrant Visuals reference look. Steam Deck: optimized for 800p 60 FPS on Steam Deck OLED. Fast: max FPS without water SSR.
 
 option.shadowMapResolution=Shadow Resolution
 option.shadowDistance=Shadow Distance
@@ -16,16 +17,27 @@ value.VV_UPSCALING_MODE.1=Bilinear
 value.VV_UPSCALING_MODE.2=TAA
 option.VV_RESOLUTION=Resolution
 option.VV_RESOLUTION.comment=Internal resolution for Bilinear mode (Bedrock default 75%). Look only, no FPS gain in Iris.
-suffix.VV_RESOLUTION= %
+suffix.VV_RESOLUTION=%
 value.VV_SSR_ENABLED.0=Off
 value.VV_SSR_ENABLED.1=On
+option.VV_CLOUD_REFLECTIONS=Cloud Reflections
+option.VV_CLOUD_REFLECTIONS.comment=Clouds are mirrored in water, even when they are off screen. Gives open water more detail. Very cheap. Not in Bedrock (off in the 1:1 Bedrock profile).
+value.VV_CLOUD_REFLECTIONS.0=Off
+value.VV_CLOUD_REFLECTIONS.1=On
 value.VV_LOCAL_EXPOSURE.0=Off
 value.VV_LOCAL_EXPOSURE.1=On
+option.VV_LOCAL_EXPOSURE_STRENGTH=Local Exposure Strength
+option.VV_LOCAL_EXPOSURE_STRENGTH.comment=Lifts dark image regions toward the average brightness. 100% = Bedrock; lower = darker shadows and dark blocks, more contrast.
+suffix.VV_LOCAL_EXPOSURE_STRENGTH=%
 value.VV_BLOOM_ENABLED.0=Off
 value.VV_BLOOM_ENABLED.1=On
 option.VV_SHADOW_ENTITY_DIST=Entity Shadow Distance
 option.VV_SHADOW_ENTITY_DIST.comment=Mobs, players and block entities (chests, signs ...) cast a sun shadow only up to this distance. 128 = everywhere within the shadow distance.
 suffix.VV_SHADOW_ENTITY_DIST= blocks
+option.VV_VOL_RES=Volumetric Resolution
+option.VV_VOL_RES.comment=Grid resolution for light shafts (god rays) and fog. Bedrock: 128 x 72 like Vibrant Visuals, slightly softer/coarser ray edges. High: 256 x 144, finer ray edges, costs about 1 ms per frame.
+value.VV_VOL_RES.0=Bedrock
+value.VV_VOL_RES.1=High
 
 screen.LIGHTING=Lighting & Sky
 screen.WATER=Water

@@ -10,6 +10,7 @@ uniform mat4 shadowModelViewInverse;
 in vec4 mc_Entity;
 
 out vec2 vTexCoord;
+uniform int entityId;   // 1 = name tag (Iris name_tag pseudo entity, entity.properties)
 
 #if VV_COLORED_LIGHT == 1
 #include "/lib/bedrock/colored_light.glsl"
@@ -21,6 +22,7 @@ in vec4 mc_midTexCoord;    // centre of the quad's texture region
 
 // Coloured block light: write this vertex's block into the light volume (lib/bedrock/colored_light.glsl)
 void vvVoxelize(vec2 uv) {
+    if ((gl_VertexID & 3) != 0) return;
     if (renderStage != MC_RENDER_STAGE_TERRAIN_SOLID && renderStage != MC_RENDER_STAGE_TERRAIN_CUTOUT &&
         renderStage != MC_RENDER_STAGE_TERRAIN_CUTOUT_MIPPED && renderStage != MC_RENDER_STAGE_TERRAIN_TRANSLUCENT) {
         return;
@@ -54,8 +56,15 @@ void vvVoxelize(vec2 uv) {
 #endif
 
 void main() {
+    // Name tags cast no shadow (Iris draws SHADOW_TEXT / SHADOW_TEXT_BG into the shadow map): cull before transforms
+    if (entityId == 1) {
+        gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+        vTexCoord = vec2(0.0);
+        return;
+    }
 #if VV_COLORED_LIGHT == 1
-    vvVoxelize((gl_TextureMatrix[0] * gl_MultiTexCoord0).xy);
+    vec2 texUv = (gl_TextureMatrix[0] * gl_MultiTexCoord0).xy;
+    vvVoxelize(texUv);
 #endif
     // Water (block.10008) must not cast opaque shadows onto the seafloor; water plants (block.10010:
     // seagrass, kelp) cast no shadows in Bedrock (RenderDoc kelp_dusk_t12500, direct-light target)
@@ -69,15 +78,26 @@ void main() {
     // Distant entities / block entities cast no shadow (VV_SHADOW_ENTITY_DIST); every vertex of a model lies in the
     // same cull state except across the boundary, where whole triangles at worst lose part of the shadow
     if (renderStage == MC_RENDER_STAGE_ENTITIES || renderStage == MC_RENDER_STAGE_BLOCK_ENTITIES) {
-        vec3 playerPos = (shadowModelViewInverse * (gl_ModelViewMatrix * gl_Vertex)).xyz;
+        vec4 viewPos = gl_ModelViewMatrix * gl_Vertex;
+        vec3 playerPos = (shadowModelViewInverse * viewPos).xyz;
         if (dot(playerPos, playerPos) > float(VV_SHADOW_ENTITY_DIST * VV_SHADOW_ENTITY_DIST)) {
             gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
             vTexCoord = vec2(0.0);
             return;
         }
+        vTexCoord = (gl_TextureMatrix[0] * gl_MultiTexCoord0).xy;
+        vec4 clip = gl_ProjectionMatrix * viewPos;
+        clip.xy = distortShadowClip(clip.xy);
+        clip.z *= 0.5;
+        gl_Position = clip;
+        return;
     }
 #endif
+#if VV_COLORED_LIGHT == 1
+    vTexCoord = texUv;
+#else
     vTexCoord = (gl_TextureMatrix[0] * gl_MultiTexCoord0).xy;
+#endif
     vec4 clip = ftransform();
     clip.xy = distortShadowClip(clip.xy);
     clip.z *= 0.5;

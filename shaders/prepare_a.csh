@@ -6,6 +6,7 @@
 layout(local_size_x = 256, local_size_y = 1, local_size_z = 1) in;
 const ivec3 workGroups = ivec3(1, 1, 1);
 
+#define VV_CLOUD_TRACK_WRITE
 #include "/lib/bedrock/cloud_track.glsl"
 
 uniform sampler2D vvCloudsTex;
@@ -16,7 +17,7 @@ void main() {
     if (i == 0u) {
         vec4 st = vvCloudState;
         float period = float(textureSize(vvCloudsTex, 0).x) * VV_CLOUD_CELL_SIZE;
-        if (st.w < 0.5) st = vec4(0.0, VV_CLOUD_DEFAULT_BOTTOM, period, 0.0);
+        if (st.w < 0.5 || isnan(st.x) || isinf(st.x)) st = vec4(0.0, VV_CLOUD_DEFAULT_BOTTOM, period, 0.0);
         if (vvCloudMeasure.z > 0.5) {
             // Follow the measured phase (the clouds move 0.03 blocks per tick, far less than half a cell per frame)
             float phase = vvCloudMeasure.x;
@@ -33,7 +34,8 @@ void main() {
             uint votes = vvCloudVotes;
             if (votes >= 12u) {
                 uint best = 0xffffffffu, second = 0xffffffffu, bestK = 0u;
-                for (uint k = 0u; k < 256u; k++) {
+                uint maxK = uint(min(textureSize(vvCloudsTex, 0).x, 256));
+                for (uint k = 0u; k < maxK; k++) {
                     uint m = vvCloudMiss[k];
                     if (m < best) { second = best; best = m; bestK = k; }
                     else if (m < second) second = m;
@@ -45,7 +47,7 @@ void main() {
             }
         } else if (st.w > 0.5) {
             // Clouds not drawn (off, or another dimension): continue at the tick rate
-            st.x += frameTime * 20.0 * VV_CLOUD_BLOCKS_PER_TICK;
+            st.x += clamp(frameTime, 0.0, 0.5) * 20.0 * VV_CLOUD_BLOCKS_PER_TICK;
         }
         st.x -= period * floor(st.x / period);
         st.z = period;
@@ -53,7 +55,7 @@ void main() {
         vvCloudMeasure.z = 0.0;
         vvCloudVotes = 0u;
     }
-    barrier();
     memoryBarrierBuffer();
+    barrier();
     vvCloudMiss[i] = 0u;
 }

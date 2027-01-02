@@ -28,7 +28,7 @@ bool vvInLightVol(ivec3 p) {
     return all(greaterThanEqual(p, ivec3(0))) && all(lessThan(p, VV_LIGHT_VOL));
 }
 
-#if VV_COLORED_LIGHT == 1 && defined(VV_COLORED_LIGHT_SAMPLE)
+#if VV_COLORED_LIGHT == 1 && defined(VV_COLORED_LIGHT_SAMPLE) && defined(VV_DIM_OVERWORLD)
 uniform sampler3D vvLightASampler;
 uniform sampler3D vvLightBSampler;
 uniform int frameCounter;
@@ -48,7 +48,7 @@ vec3 vvBlockLightTint(vec3 worldPos, vec3 worldNormal) {
     // Warm lights (glowstone, lamps, fire, lanterns: deviation < 0.4) keep exactly the Bedrock colour, clearly
     // coloured ones (soul fire, redstone, amethyst, sea lantern, lava) get their own
     float dev = max(abs(ratio.r - 1.0), max(abs(ratio.g - 1.0), abs(ratio.b - 1.0)));
-    float w = smoothstep(0.0, 1e-4, peak) * smoothstep(0.4, 0.8, dev) * float(VV_COLORED_LIGHT_STRENGTH) / 100.0;
+    float w = smoothstep(1e-4, 2e-3, peak) * smoothstep(0.4, 0.8, dev) * float(VV_COLORED_LIGHT_STRENGTH) / 100.0;
     return mix(vec3(1.0), ratio, w);
 }
 #define VV_SET_BLOCK_TINT(worldPos, worldNormal) vvBlockTintCur = vvBlockLightTint(worldPos, worldNormal)

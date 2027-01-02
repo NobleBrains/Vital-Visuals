@@ -6,6 +6,7 @@
 // Uniforms (RenderDoc calib2_t00): QuantileBounds = (0.8, 1.0), MinLogLuminance = -3,
 // LogLuminanceRange = 20, AdaptiveParameters = (1, 1, 1) (rate, light, dark), Adaptation.y = dt.
 
+#define VV_EXPOSURE_WRITE
 #include "/lib/bedrock/exposure.glsl"
 #include "/lib/bedrock/luminance_histogram.glsl"
 
@@ -52,7 +53,7 @@ void main() {
     float targetLogLum = ((binSum / max(wSum, 1.0)) - 1.0) * (VV_HIST_LOG2_RANGE / 254.0) + VV_HIST_MIN_LOG2;
 
     float adaptedLogLum;
-    if (vvExposure.z < 0.5 || frameCounter < 2) {
+    if (!(vvExposure.z > 0.5) || frameCounter < 2 || isnan(vvExposure.w) || isinf(vvExposure.w)) {
         adaptedLogLum = targetLogLum;
     } else {
         // Bedrock reads log2(max(prev, 0.00095)) of the stored adapted luminance

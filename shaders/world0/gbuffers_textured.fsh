@@ -11,15 +11,14 @@
 
 uniform sampler2D gtexture;
 uniform float alphaTestRef;
-uniform float sunAngle;
-uniform float rainStrength;
-uniform float thunderStrength;
-uniform vec3 fogColor;
 
 in vec2 vTexCoord;
 in vec2 vLmCoord;
 in vec4 vColor;
 in vec3 vNormal;
+flat in vec3 vSkyScale;
+flat in vec3 vDirectScale;
+flat in vec3 vDimAmbient;
 
 uniform int renderStage;
 
@@ -47,50 +46,35 @@ void main() {
 
     vec3 albedoSrgb = tex.rgb * vColor.rgb;
     vec3 albedoLin = pow(max(albedoSrgb, vec3(0.0)), vec3(2.2));
-    vec2 lm = clamp((vLmCoord - (0.5 / 16.0)) * (16.0 / 15.0), 0.0, 1.0);
+    vec2 lm = vLmCoord;
     float blockLight = lm.x;
     float skyLight   = lm.y;
-
-    float brTime = fract(sunAngle - 0.25);
-    float sunIllumOrbital  = vvSunIlluminance(brTime);
-    float moonIllumOrbital = vvMoonIlluminance(brTime);
-    float sunIllum  = sunIllumOrbital  * (1.0 - rainStrength);
-    float moonIllum = moonIllumOrbital * (1.0 - rainStrength);
 
     vec3 blockAmbient = bedrockBlockAmbient(blockLight);
     vec3 skyAmbient = vec3(0.0);
     vec3 directParticle = vec3(0.0);
 
 #if defined(VV_DIM_OVERWORLD)
-    vec3 skyTint = vvSkyAmbientColor(rainStrength);
-    float skyIntensity = vvSkyAmbientIntensity(sunIllumOrbital, moonIllumOrbital);
     float sky2 = skyLight * skyLight;
     float sky5 = sky2 * sky2 * skyLight;
-    skyAmbient = skyTint * (skyIntensity * sky5);
+    skyAmbient = vSkyScale * sky5;
     if (skyLight > 1e-4) {
-        vec3 sunCol  = vvSunColor(brTime);
-        vec3 moonCol = vvMoonColor(brTime);
-        directParticle = (sunCol * sunIllum + moonCol * moonIllum) * (0.45 * VV_INV_PI * sky5);
+        directParticle = vDirectScale * sky5;
     }
-    vec3 dimAmbient = vec3(VV_OVERWORLD_AMBIENT);
-#elif defined(VV_DIM_NETHER)
-    vec3 dimAmbient = pow(max(fogColor, vec3(0.0)), vec3(2.2)) * VV_NETHER_AMBIENT;
-#elif defined(VV_DIM_END)
-    vec3 dimAmbient = vec3(VV_END_AMBIENT);
-#else
-    vec3 dimAmbient = vec3(VV_OVERWORLD_AMBIENT);
 #endif
 
-    vec3 lit = albedoLin * (max(blockAmbient + skyAmbient, dimAmbient) * VV_INV_PI + directParticle);
-    outScene = vec4(max(lit, vec3(0.0)), alpha);
-    outAlbedo = vec4(albedoSrgb, alpha);
-    outNormal = vec4(normalize(vNormal) * 0.5 + 0.5, 0.0);
-    outMers = vec4(0.0, 0.0, 1.0, 0.0);
-    // A = 0.0 marks forward-shaded geometry so deferred pass preserves lit particles
-    outLightmap = vec4(lm.x, lm.y, 1.0, 0.0);
-    outOverlay = vec4(0.0);
+    vec3 lit = albedoLin * (max(blockAmbient + skyAmbient, vDimAmbient) * VV_INV_PI + directParticle);
+    vec4 sceneVal = vec4(max(lit, vec3(0.0)), alpha);
     if (renderStage == MC_RENDER_STAGE_PARTICLES) {
-        outOverlay = outScene;
+        outOverlay = sceneVal;
         outScene = outAlbedo = outNormal = outMers = outLightmap = vec4(0.0);
+    } else {
+        outScene = sceneVal;
+        outAlbedo = vec4(albedoSrgb, alpha);
+        outNormal = vec4(normalize(vNormal) * 0.5 + 0.5, 0.0);
+        outMers = vec4(0.0, 0.0, 1.0, 0.0);
+        // A = 0.0 marks forward-shaded geometry so deferred pass preserves lit particles
+        outLightmap = vec4(lm.x, lm.y, 1.0, 0.0);
+        outOverlay = vec4(0.0);
     }
 }

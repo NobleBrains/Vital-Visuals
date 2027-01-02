@@ -35,9 +35,9 @@ vec3 quantizeBedrockWorldPos(vec3 worldPos, vec3 rawGeomWorldN) {
 #if VV_SHADOW_STYLE == 1
     return worldPos;   // soft_shadows: QuantizationParameters = 0, the real position (line 184)
 #endif
-    vec3 nRounded = round(rawGeomWorldN / VV_QUANT_NORM_ROUND) * VV_QUANT_NORM_ROUND;
-    vec3 geomN = (dot(nRounded, nRounded) > 1e-6) ? normalize(nRounded) : rawGeomWorldN;
-    vec3 texelShift = vec3(VV_QUANT_TEXEL_SIZE * 0.5) - mod(worldPos, vec3(VV_QUANT_TEXEL_SIZE));
+    vec3 nRounded = round(rawGeomWorldN * (1.0 / VV_QUANT_NORM_ROUND));
+    vec3 geomN = (dot(nRounded, nRounded) > 0.5) ? normalize(nRounded) : rawGeomWorldN;
+    vec3 texelShift = (vec3(0.5) - fract(worldPos * float(VV_SHADOW_PIXELS))) * VV_QUANT_TEXEL_SIZE;
     return worldPos + (texelShift - geomN * dot(texelShift, geomN));
 }
 
@@ -66,10 +66,11 @@ float vvShadowSample(vec3 playerPos, vec3 worldNormal, vec3 worldLightDir, float
         return 1.0;
     }
 
-    float NdL = clamp(dot(worldNormal, worldLightDir), 0.0, 1.0);
+    float rawNdL = dot(worldNormal, worldLightDir);
+    float NdL = clamp(rawNdL, 0.0, 1.0);
     // Normal offset (line 212): Bedrock uses DirectionalLightSourceShadowDirection, which points away
     // from the light, so lit faces always get the full 0.065-block offset.
-    float NdShadowDir = max(dot(worldNormal, -worldLightDir), 0.0);
+    float NdShadowDir = max(-rawNdL, 0.0);
     vec3 offsetPos = playerPos + worldNormal * (VV_SHADOW_NORMAL_OFFSET * clamp(1.0 - NdShadowDir, 0.0, 1.0));
 
     vec4 shadowView = shadowModelView * vec4(offsetPos, 1.0);
@@ -100,24 +101,32 @@ float vvShadowSample(vec3 playerPos, vec3 worldNormal, vec3 worldLightDir, float
 
 #if VV_SHADOW_STYLE == 1
     // soft_shadows: N x N bilinear PCF (DirectionalLightingPass lines 285-299, step() per gather + bilinear weights).
-    // Bedrock filters pcf_width texels of the cascade the pixel lies in (shadow_configuration.pc.json "high":
-    // 8 x 1/2048 of 21 / 43 blocks, 4 x 1/1024 of 64 / 128 blocks): ~0.16 block near, ~1 block at 100 blocks.
-    // One distorted map here: the same world-space width, 4 x 4 taps.
     float filterBlocks = clamp(0.16 + max(viewDepth - 10.0, 0.0) * 0.0098, 0.16, 1.0);
     float uvPerBlock = 1.0 / (2.0 * shadowDistance * distortFactor);
-    vec2 stepUv = vec2(filterBlocks * uvPerBlock / 4.0);
+    vec2 stepUv = vec2(filterBlocks * uvPerBlock * 0.25);
     ivec2 pcfSize = textureSize(shadowtex0, 0);
+    vec2 pcfSizeF = vec2(pcfSize);
+    ivec2 pcfMax = pcfSize - 2;
+    vec2 stepTp = stepUv * pcfSizeF;
+    vec2 baseTp = shadowCoord.xy * pcfSizeF - 0.5 - 1.5 * stepTp;
+    float blocksPerUnit = 4.0 / max(abs(shadowProjection[2][2]), 1e-6);
     // The filter reaches neighbours a little further from the light on slopes: bias by the filter radius x slope
-    float pcfCmpZ = cmpZ - min(slope, 10.0) * filterBlocks * 0.5 / max(4.0 / max(abs(shadowProjection[2][2]), 1e-6), 1.0);
+    float pcfCmpZ = cmpZ - min(slope, 10.0) * filterBlocks * 0.5 / max(blocksPerUnit, 1.0);
+#if __VERSION__ >= 400
+    vec2 invPcfSize = 1.0 / pcfSizeF;
+#endif
     float shadow = 0.0;
     for (int j = 0; j < 4; j++) {
         for (int i = 0; i < 4; i++) {
-            vec2 tapUv = shadowCoord.xy + (vec2(float(i), float(j)) - 1.5) * stepUv;
-            vec2 tp = tapUv * vec2(pcfSize) - 0.5;
-            ivec2 t0 = clamp(ivec2(floor(tp)), ivec2(0), pcfSize - 2);
-            vec2 tf = fract(tp);
+            vec2 tp = clamp(baseTp + vec2(float(i), float(j)) * stepTp, vec2(0.0), vec2(pcfMax));
+            ivec2 t0 = ivec2(floor(tp));
+            vec2 tf = tp - vec2(t0);
+#if __VERSION__ >= 400
+            vec4 g = textureGather(shadowtex0, (vec2(t0) + 1.0) * invPcfSize, 0);
+#else
             vec4 g = vec4(texelFetch(shadowtex0, t0 + ivec2(0, 1), 0).r, texelFetch(shadowtex0, t0 + ivec2(1, 1), 0).r,
                           texelFetch(shadowtex0, t0 + ivec2(1, 0), 0).r, texelFetch(shadowtex0, t0, 0).r);
+#endif
             vec4 lit = step(vec4(pcfCmpZ), g);
             shadow += mix(mix(lit.w, lit.z, tf.x), mix(lit.x, lit.y, tf.x), tf.y);
         }
@@ -133,17 +142,27 @@ float vvShadowSample(vec3 playerPos, vec3 worldNormal, vec3 worldLightDir, float
     }
 
     // Subsurface transmittance: bilinear-weighted over the 2x2 gather (lines 264-266)
-    // (explicit 2x2 texelFetch = textureGather, which some GLSL versions used by gbuffers lack)
-    ivec2 mapSize = textureSize(shadowtex0, 0);
-    vec2 texPos = shadowCoord.xy * vec2(mapSize) - 0.5;
-    ivec2 i0 = clamp(ivec2(floor(texPos)), ivec2(0), mapSize - 2);
-    vec2 f = fract(texPos);
+#if VV_SHADOW_STYLE != 1
+    ivec2 pcfSize = textureSize(shadowtex0, 0);
+    vec2 pcfSizeF = vec2(pcfSize);
+    ivec2 pcfMax = pcfSize - 2;
+    float blocksPerUnit = 4.0 / max(abs(shadowProjection[2][2]), 1e-6);
+#if __VERSION__ >= 400
+    vec2 invPcfSize = 1.0 / pcfSizeF;
+#endif
+#endif
+    vec2 texPos = clamp(shadowCoord.xy * pcfSizeF - 0.5, vec2(0.0), vec2(pcfMax));
+    ivec2 i0 = ivec2(floor(texPos));
+    vec2 f = texPos - vec2(i0);
+#if __VERSION__ >= 400
+    vec4 occ = textureGather(shadowtex0, (vec2(i0) + 1.0) * invPcfSize, 0);
+#else
     vec4 occ = vec4(texelFetch(shadowtex0, i0 + ivec2(0, 1), 0).r,   // gather .x
                     texelFetch(shadowtex0, i0 + ivec2(1, 1), 0).r,   // gather .y
                     texelFetch(shadowtex0, i0 + ivec2(1, 0), 0).r,   // gather .z
                     texelFetch(shadowtex0, i0,               0).r);  // gather .w
+#endif
     // shadowCoord.z = ndc * 0.25 + 0.5 -> 1 coord unit = 4 ndc units = 4 / |P22| blocks
-    float blocksPerUnit = 4.0 / max(abs(shadowProjection[2][2]), 1e-6);
     vec4 t = vec4(1.0) - smoothstep(vec4(0.0), vec4(1.0), (vec4(shadowCoord.z) - occ) * (0.5 * blocksPerUnit));
     // Faded out with the shadow over the last blocks of the shadow range (no pop at shadowDistance)
     transmittance = mix(mix(mix(t.w, t.z, f.x), mix(t.x, t.y, f.x), f.y), 1.0, distFade);
@@ -182,18 +201,30 @@ const float VV_CLOUD_SHADOW_TEXEL      = (2.0 / 0.0033305) / 2048.0;     // 0.29
 const float VV_CLOUD_SHADOW_PCF_VOLUME = 9.0 * VV_CLOUD_SHADOW_TEXEL;    // 2.64 blocks
 
 // Box-filtered cloud coverage over a filterBlocks-wide square (exact for width < 1 cell; 0 = point tap)
+ivec2 vvWrapCloudCell(ivec2 c, ivec2 size) {
+    ivec2 mask = size - 1;
+    if ((size.x & mask.x) == 0 && (size.y & mask.y) == 0) {
+        return c & mask;
+    }
+    return ((c % size) + size) % size;
+}
+
 float bedrockCloudCoverage(sampler2D cloudsTex, vec2 cellPos, float filterBlocks) {
     ivec2 size = textureSize(cloudsTex, 0);
-    float w = filterBlocks / VV_CLOUD_CELL;
+    float w = filterBlocks * (1.0 / VV_CLOUD_CELL);
     if (w <= 0.0) {
         ivec2 c = ivec2(floor(cellPos));
-        return texelFetch(cloudsTex, ((c % size) + size) % size, 0).a;
+        return texelFetch(cloudsTex, vvWrapCloudCell(c, size), 0).a;
     }
     vec2 lo = cellPos - 0.5 * w;
     vec2 i0 = floor(lo);
     vec2 f  = clamp((i0 + 1.0 - lo) / w, 0.0, 1.0); // share of the box inside the first cell
-    ivec2 c0 = ((ivec2(i0) % size) + size) % size;
-    ivec2 c1 = (c0 + 1) % size;
+    ivec2 c0 = vvWrapCloudCell(ivec2(i0), size);
+    // ~61% of froxel taps fall inside a single cloud cell: 1 fetch instead of 4
+    if (f.x >= 1.0 && f.y >= 1.0) {
+        return texelFetch(cloudsTex, c0, 0).a;
+    }
+    ivec2 c1 = vvWrapCloudCell(c0 + 1, size);
     float a00 = texelFetch(cloudsTex, c0, 0).a;
     float a10 = texelFetch(cloudsTex, ivec2(c1.x, c0.y), 0).a;
     float a01 = texelFetch(cloudsTex, ivec2(c0.x, c1.y), 0).a;

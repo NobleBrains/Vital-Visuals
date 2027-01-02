@@ -15,7 +15,9 @@
 #include "/lib/bedrock/fog.glsl"
 #include "/lib/bedrock/ambient.glsl"
 #include "/lib/bedrock/biome_medium.glsl"
+#include "/lib/bedrock/exposure.glsl"
 #include "/lib/bedrock/sky_ambient.glsl"
+uniform vec3 fogColor;   // before water.glsl (vvWaterDimAmbient)
 #if defined(VV_DIM_OVERWORLD)
 #include "/lib/bedrock/volumetrics.glsl"
 #include "/lib/bedrock/water.glsl"
@@ -49,9 +51,24 @@ uniform float rainStrength;
 uniform float thunderStrength;
 uniform float frameTimeCounter;
 #include "/lib/lod/lod_depth.glsl"
-uniform vec3 fogColor;
 
 in vec2 vTexCoord;
+flat in vec4 vTimeEye;
+flat in vec4 vWorldSunUse;
+flat in vec4 vWorldMoonInt;
+#if defined(VV_DIM_OVERWORLD)
+flat in vec3 vDirectLightDir;
+flat in vec3 vWorldLightDir;
+flat in vec3 vDirectLightRad;
+flat in vec3 vSkyTint;
+flat in vec4 vSkySun;
+flat in vec4 vSkyMoon;
+flat in vec4 vSkyZenith;
+flat in vec4 vSkyHorizon;
+flat in vec4 vSkyStops;
+flat in vec4 vUpSkyMie;
+flat in vec4 vUwFogGlare;
+#endif
 
 /* RENDERTARGETS: 0 */
 layout(location = 0) out vec4 outScene;
@@ -64,18 +81,29 @@ vec3 reconstructViewPos(vec2 uv, float depth) {
 
 void main() {
     float depth = texture(depthtex0, vTexCoord).r;
-    vec4 lmData = texture(colortex4, vTexCoord);
 
-    // Use Iris's actual celestial sunAngle (0.0=sunrise, 0.25=noon, 0.5=sunset, 0.75=midnight)
-    // -> Bedrock normalized time (0.0=noon, 0.25=sunset, 0.5=midnight, 0.75=sunrise)
-    float brTime = fract(sunAngle - 0.25);
-    float sunIllumOrbital  = vvSunIlluminance(brTime);
-    float moonIllumOrbital = vvMoonIlluminance(brTime);
-    // atmospheric_weather.json: directional_light_strength = 0.0 in full rain
-    float sunIllum  = sunIllumOrbital  * (1.0 - rainStrength);
-    float moonIllum = moonIllumOrbital * (1.0 - rainStrength);
-    vec3 sunCol  = vvSunColor(brTime);
-    vec3 moonCol = vvMoonColor(brTime);
+    float brTime           = vTimeEye.x;
+    float sunIllumOrbital  = vTimeEye.y;
+    float moonIllumOrbital = vTimeEye.z;
+    float eyeSkyLight      = vTimeEye.w;
+
+#if defined(VV_DIM_OVERWORLD)
+    BedrockSkyParams skyP;
+    skyP.sunCol      = vSkySun.rgb;
+    skyP.sunIll      = vSkySun.a;
+    skyP.moonCol     = vSkyMoon.rgb;
+    skyP.moonIll     = vSkyMoon.a;
+    skyP.zenith      = vSkyZenith.rgb;
+    skyP.rayleighStr = vSkyZenith.a;
+    skyP.horizon     = vSkyHorizon.rgb;
+    skyP.sunMieStr   = vSkyHorizon.a;
+    skyP.fogMin      = vSkyStops.x;
+    skyP.fogStart    = vSkyStops.y;
+    skyP.fogMieStart = vSkyStops.z;
+    skyP.fogMax      = vSkyStops.w;
+    skyP.moonMieStr  = vUpSkyMie.a;
+    skyP.glareShape  = vUwFogGlare.a;
+#endif
 
     vec3 viewPos = reconstructViewPos(vTexCoord, depth);
 #if VV_DEBUG_VIEW == 14 && defined(VV_DIM_END)
@@ -87,10 +115,10 @@ void main() {
                       vTexCoord.y > 0.5 && fogStart < 0.0 && on ? 4.0 : 0.0, 1.0); return; }
 #endif
 #if VV_DEBUG_VIEW == 13
-    // Debug: material (colortex3) red = metalness, green = sqrt(emissive), blue = smoothness; sky black
+    // Debug: material (colortex3) red = metalness, green = sqrt(emissive) (stored as is), blue = smoothness; sky black
     { vec4 mm = texture(colortex3, vTexCoord); vec3 lp;
       bool geo = depth < 0.999999 || vvLodViewPos(vTexCoord, depth, lp);
-      outScene = geo ? vec4(vec3(mm.r, sqrt(max(mm.g, 0.0)), 1.0 - mm.b) * 4.0, 1.0) : vec4(0.0, 0.0, 0.0, 1.0); return; }
+      outScene = geo ? vec4(vec3(mm.r, mm.g, 1.0 - mm.b) * 4.0, 1.0) : vec4(0.0, 0.0, 0.0, 1.0); return; }
 #endif
 #if VV_DEBUG_VIEW == 11 && defined(VV_LOD)
     // Debug: red = vanilla geometry, green = Voxy LOD behind empty vanilla depth, black = sky
@@ -103,10 +131,11 @@ void main() {
         viewPos = lodViewPos;
         depth = 0.5;
     }
-    vec3 viewDir = normalize(viewPos);
-    vec3 worldDir = normalize((gbufferModelViewInverse * vec4(viewDir, 0.0)).xyz);
-    vec3 worldSunDir  = normalize(mat3(gbufferModelViewInverse) * normalize(sunPosition));
-    vec3 worldMoonDir = normalize(mat3(gbufferModelViewInverse) * normalize(moonPosition));
+    float viewDist = length(viewPos);
+    vec3 viewDir = viewPos / max(viewDist, 1e-6);
+    vec3 worldDir = mat3(gbufferModelViewInverse) * viewDir;
+    vec3 worldSunDir  = vWorldSunUse.xyz;
+    vec3 worldMoonDir = vWorldMoonInt.xyz;
 
     // Sky pixels (depth >= 1.0): exact Bedrock Rayleigh + Mie scattering + Sun/Moon/Stars
     if (depth >= 0.999999) {
@@ -124,7 +153,7 @@ void main() {
             skyCol = vec3(0.0, 0.2, 0.2) * (0.5 * VV_INV_4PI * rayPhase);
         } else {
             // Per-biome sky comes from the biome atmospherics/lighting curves (no extra scaling in Bedrock)
-            skyCol = evaluateBedrockSky(worldDir, worldSunDir, worldMoonDir, brTime, rainStrength, thunderStrength);
+            skyCol = evaluateBedrockSkyFast(worldDir, worldSunDir, worldMoonDir, skyP);
         }
         float horizonMask = smoothstep(-0.08, -0.01, worldDir.y);
         vec3 celestial = max(texture(colortex0, vTexCoord).rgb, vec3(0.0)) * horizonMask;
@@ -148,75 +177,100 @@ void main() {
         return;
     }
 
-    // Forward-shaded geometry (particles/translucent where colortex4.a < 0.5): keep as-is
-    if (lmData.a < 0.5) {
+    vec4 lmData = texture(colortex4, vTexCoord);
+    // Forward-shaded geometry (particles/translucent where colortex4.a < 0.5, opaque name tag text with
+    // colortex4.b = 0.25, gbuffers_entities_translucent): keep as-is
+    if (lmData.a < 0.5 || abs(lmData.b - 0.25) < 0.1) {
         outScene = texture(colortex0, vTexCoord);
         return;
     }
 
     vec4 albedoData = texture(colortex1, vTexCoord);
     vec3 albedoLin = pow(max(albedoData.rgb, vec3(0.0)), vec3(2.2));
+    float blockLight = lmData.r;
+    float skyLight   = lmData.g;
+
+    vec3 totalRadiance;
+    float uwAmbientMissing = 0.0;   // sky ambient per unit (albedo x skyTint) up to full sky light, see GAP-01 below
+
+    // Beacon beam core (gbuffers_beaconbeam, colortex4.b = 0.0): uniform Vanilla radiance (no sun/shadow),
+    // still receives distance fog, underwater fog, and 3D volumetrics below.
+    if (lmData.b < 0.1) {
+#if VV_DEBUG_VIEW == 5
+        outScene = vec4(0.0, 0.0, 0.0, 1.0);
+        return;
+#endif
+        // Exposure-normalized Vanilla radiance: cancels avgLum in final.fsh (contrast pivot & exposure)
+        // so the beam stays equally bright up close (when the emissive beacon block pulls auto-exposure down),
+        // from afar, day and night, and across dimensions.
+        float beamRad = 14.0 * getBedrockAvgLuminance();
+        totalRadiance = albedoLin * beamRad;
+    } else {
     vec3 N = normalize(texture(colortex2, vTexCoord).rgb * 2.0 - 1.0);
     vec4 mers = texture(colortex3, vTexCoord);
     float metalness  = mers.r;
-    float emissive   = mers.g;
+    // colortex3.g stores sqrt(emissive): with VV_EMISSIVE_MULT = 201 a linear 8-bit step (1/255) was 0.79 x albedo,
+    // so small emissions (sculk fallback 0.0064 = 0..2 steps) flipped on and off with every animation frame.
+    float emissive   = mers.g * mers.g;
     float roughness  = max(mers.b, 0.05);
     float subsurface = mers.a;
-
-    float blockLight = lmData.r;
-    float skyLight   = lmData.g;
 
     vec3 V = -viewDir;
 
     // 1. Direct orbital lighting (Overworld only; Nether/End have no directional sun/moon)
     vec3 directDiff = vec3(0.0);
     vec3 directSpec = vec3(0.0);
+    vec3 worldNormal = mat3(gbufferModelViewInverse) * N;
+
+#if defined(VV_DIM_OVERWORLD) || VV_COLORED_LIGHT == 1
+    vec3 playerPosRaw = (gbufferModelViewInverse * vec4(viewPos, 1.0)).xyz;
+#endif
 
 #if defined(VV_DIM_OVERWORLD)
     // Bedrock DirectionalLightSkyLightHeuristic: dry caves (skyLight == 0) receive zero direct sunlight;
     // when underwater (isEyeInWater == 1) OR looking down at a deep ocean floor below sea level (y < 63,
     // where Java's GAP-01 attenuates skyLight to 0 even in open sunlit water), rely on real shadowtex0!
-    vec3 playerPosRaw = (gbufferModelViewInverse * vec4(viewPos, 1.0)).xyz;
     float worldY = cameraPosition.y + playerPosRaw.y;
-    bool openDeepSeafloor = (worldY < 62.9) && (length(viewPos) < shadowDistance - 8.0);
-    if (skyLight > 1e-4 || isEyeInWater == 1 || openDeepSeafloor) {
+    bool openDeepSeafloor = (worldY < 62.9) && (viewDist < shadowDistance - 8.0);
+    float rawNdL = dot(N, vDirectLightDir);
+    bool hasDirectContrib = (rawNdL > 0.0 || subsurface > 0.0) && (dot(vDirectLightRad, vDirectLightRad) > 0.0);
+#if VV_DEBUG_VIEW == 15
+    hasDirectContrib = true;
+#endif
+    if ((skyLight > 1e-4 || isEyeInWater == 1 || openDeepSeafloor) && hasDirectContrib) {
         // Active orbital light: sun above the horizon, else moon (Bedrock DirectionalLightSource)
-        bool useSun = vvDirectionalIsSun(brTime);
-        vec3 L = normalize(useSun ? sunPosition : moonPosition);
-        vec3 lightRad = useSun ? (sunCol * sunIllum) : (moonCol * moonIllum * vvMoonDirectionalFade(brTime));
+        bool useSun = (vWorldSunUse.w > 0.5);
+        vec3 L = vDirectLightDir;
+        vec3 lightRad = vDirectLightRad;
 
         // Real Iris shadow map with Bedrock pixel-aligned 1/16-block quantization
         // (DirectionalLightingPass/Fragment_700ec0f779.glsl lines 92-93, 179-182, 381-383)
         vec3 playerPos = playerPosRaw;
-        vec3 worldNormal = normalize(mat3(gbufferModelViewInverse) * N);
-        vec3 worldLightDir = normalize(mat3(gbufferModelViewInverse) * L);
-        // Geometric face normal from the G-buffer (colortex13). Replaces the former screen-space
-        // cross(dFdx, dFdy) reconstruction, which mixed neighbouring surfaces inside 2x2 quads
-        // at silhouettes/block edges and produced wrong quantization there.
-        vec4 geomData = texture(colortex13, vTexCoord);
-        vec3 geomWorldN = (geomData.a > 0.5) ? normalize(geomData.rgb * 2.0 - 1.0) : worldNormal;
-        vec3 quantPlayerPos = quantizeBedrockWorldPos(cameraPosition + playerPos, geomWorldN) - cameraPosition;
-        // First-person hand (gbuffers_hand, colortex4.b = 0.75): Iris draws it with its own projection, so the
-        // position reconstructed here is wrong and the 1/16-block quantization snaps anew with every bob, which
-        // made the hand flicker with shadow stripes. Bedrock lights the hand fully and gives the player a
-        // dedicated high-resolution shadow map (FirstPersonPlayerShadows / PlayerShadowProj); here one shadow
-        // value for the whole hand, taken at the eye, half a block towards the light (out of the player's own
-        // shadow), unquantized.
+        vec3 worldLightDir = vWorldLightDir;
         bool isHand = abs(lmData.b - 0.75) < 0.1;
-        if (isHand) quantPlayerPos = worldLightDir * 0.5;
+        // colortex13 is only needed for sharp-shadow quantization (non-hand) or underwater caustics
+        vec3 geomWorldN = worldNormal;
+        if ((VV_SHADOW_STYLE == 0 && !isHand) || (isEyeInWater == 1 && useSun)) {
+            vec4 geomData = texture(colortex13, vTexCoord);
+            if (geomData.a > 0.5) geomWorldN = normalize(geomData.rgb * 2.0 - 1.0);
+        }
+        vec3 quantPlayerPos = isHand
+            ? (worldLightDir * 0.5)
+            : (quantizeBedrockWorldPos(cameraPosition + playerPos, geomWorldN) - cameraPosition);
         float sssTransmittance;
         float shadow = sampleBedrockShadowSss(quantPlayerPos, isHand ? worldLightDir : worldNormal, worldLightDir,
                                               isHand ? 0.5 : -viewPos.z, subsurface, sssTransmittance);
-        // Bedrock: cloud tap at the same quantized position, combined via min() and faded with the
-        // shadow range like the cascades (DirectionalLightingPass lines 410, 470)
-        float cloudShadow = sampleBedrockCloudShadow(vvCloudsTex, cameraPosition + quantPlayerPos, worldLightDir, rainStrength, 0.0);
-        cloudShadow = mix(cloudShadow, 1.0, smoothstep(max(0.0, shadowDistance - min(shadowDistance * 0.1, 8.0)), shadowDistance, -viewPos.z));
 #if VV_DEBUG_VIEW == 15
         { float cs = sampleBedrockCloudShadow(vvCloudsTex, cameraPosition + quantPlayerPos, worldLightDir, 0.0, 0.0);
           outScene = vec4(albedoLin * (cs < 0.999 ? 0.15 : 1.0) * (vvCloudState.w < 1.5 ? vec3(1.0, 0.3, 0.3) : vec3(1.0)) * 4.0, 1.0);
           return; }
 #endif
-        shadow = min(shadow, cloudShadow);
+        // Bedrock: cloud tap at the same quantized position, combined via min() and faded with shadow range
+        if (shadow > 0.0 && -viewPos.z < shadowDistance) {
+            float cloudShadow = sampleBedrockCloudShadow(vvCloudsTex, cameraPosition + quantPlayerPos, worldLightDir, rainStrength, 0.0);
+            cloudShadow = mix(cloudShadow, 1.0, smoothstep(max(0.0, shadowDistance - min(shadowDistance * 0.1, 8.0)), shadowDistance, -viewPos.z));
+            shadow = min(shadow, cloudShadow);
+        }
 
         BedrockBrdfResult brdf = evaluateBedrockDirectBrdfSss(
             N, V, L, albedoLin, metalness, roughness, subsurface, shadow, sssTransmittance, lightRad
@@ -242,10 +296,10 @@ void main() {
 #endif
 
     // 2. Indirect diffuse ambient (DiscreteIndirectCombinedLightingPass, line 48)
-    float uwAmbientMissing = 0.0;   // sky ambient per unit (albedo x skyTint) up to full sky light, see GAP-01 below
 #if VV_COLORED_LIGHT == 1
-    VV_SET_BLOCK_TINT(cameraPosition + (gbufferModelViewInverse * vec4(viewPos, 1.0)).xyz,
-                      normalize(mat3(gbufferModelViewInverse) * N));
+    if (blockLight > 0.0) {
+        VV_SET_BLOCK_TINT(cameraPosition + playerPosRaw, worldNormal);
+    }
 #endif
     vec3 blockAmbient = bedrockBlockAmbient(blockLight);
 
@@ -255,23 +309,15 @@ void main() {
 #if defined(VV_DIM_OVERWORLD)
     // Bedrock SkyAmbientLightColorIntensity: exact [0.083, 0.494, 0.861] underwater (RenderDoc underwater_t9000),
     // peak-normalized zenith sky tint in air
-    vec3 skyTint;
-    if (isEyeInWater == 1) {
-        skyTint = vec3(0.083125, 0.49386, 0.860588);
-    } else {
-        skyTint = vvSkyAmbientColor(rainStrength);
-    }
-    float skyIntensity = vvSkyAmbientIntensity(sunIllumOrbital, moonIllumOrbital);
+    vec3 skyTint = vSkyTint;
+    float skyIntensity = vWorldMoonInt.w;
     // Bedrock mix(sky^5, sky^3, CameraLightIntensity.y) ambient curve (DiscreteIndirectCombinedLightingPass line 48)
     float effSkyLight = (isEyeInWater == 1) ? max(skyLight, 0.88) : skyLight;
-    skyAmbient = skyTint * (skyIntensity * bedrockSkyAmbientCurve(effSkyLight, VV_CAMERA_SKY_LIGHT));
-    // GAP-01: Bedrock does not dim sky light through water (kelp_dusk_t12500: G-buffer sky light 254-255/255 on a
-    // seafloor 13-26 blocks deep), Java removes one level per water block. Water is not known here (drawn after
-    // deferred), so the sky ambient missing up to full sky light is handed to composite1.fsh, which adds it only to
-    // opaque pixels seen through a water surface (caves below the sea keep Java's sky light 0).
+    float skyCurve = bedrockSkyAmbientCurve(effSkyLight, VV_CAMERA_SKY_LIGHT);
+    skyAmbient = skyTint * (skyIntensity * skyCurve);
+    // GAP-01: Bedrock does not dim sky light through water; Java removes one level per water block.
     if (isEyeInWater != 1) {
-        uwAmbientMissing = (1.0 - metalness) * skyIntensity
-                         * max(bedrockSkyAmbientCurve(1.0, VV_CAMERA_SKY_LIGHT) - bedrockSkyAmbientCurve(skyLight, VV_CAMERA_SKY_LIGHT), 0.0);
+        uwAmbientMissing = (1.0 - metalness) * skyIntensity * max(1.0 - skyCurve, 0.0);
     }
     ambientFloor = VV_OVERWORLD_AMBIENT;
 #elif defined(VV_DIM_NETHER)
@@ -287,50 +333,46 @@ void main() {
     // 3. Indirect specular IBL (Overworld SkyProbe, fades out below skyLight 12/15)
     vec3 indirectSpec = vec3(0.0);
 #if defined(VV_DIM_OVERWORLD)
-    vec3 worldNormalIbl = normalize(mat3(gbufferModelViewInverse) * N);
-    indirectSpec = evaluateBedrockSkyIbl(
-        worldDir, worldNormalIbl, worldSunDir, worldMoonDir,
+    indirectSpec = evaluateBedrockSkyIblFast(
+        worldDir, worldNormal, worldSunDir, worldMoonDir,
         albedoLin, metalness, roughness, skyLight,
-        brTime, rainStrength, thunderStrength
+        skyP, vUpSkyMie.xyz
     ); // DeferredIndirectSpecular has no AO input either
 #endif
 
     // 4. Emissive (SurfaceRadianceUpscalePass, line 156: desaturation=0.0, multiplier=1.0)
-    vec3 emissiveRad = albedoLin * (emissive * VV_EMISSIVE_MULT);
-
-    vec3 totalRadiance = albedoLin * (directDiff + indirectDiff) + directSpec + indirectSpec + emissiveRad;
+    totalRadiance = albedoLin * (directDiff + indirectDiff + emissive * VV_EMISSIVE_MULT)
+                  + directSpec + indirectSpec;
+    }
 
     // 5. Bedrock Distance Fog FIRST, then 3D Froxel VolumeScattering SECOND
     // (Exact order from SurfaceRadianceUpscalePass/Fragment_92c71cb2ed.glsl line 267:
     //  vol.rgb + mix(surfaceRad, distFogCol, distFogFactor) * vol.a)
-    float viewDist = length(viewPos);
-    float eyeSkyLight = clamp(float(eyeBrightnessSmooth.y) / 240.0, 0.0, 1.0);
 #if defined(VV_DIM_OVERWORLD)
+    float distFogFactor = 0.0;
     if (isEyeInWater == 1) {
         // Exact Bedrock underwater transition_fog (default_fog_setting.json -> water.transition_fog:
         // pulls fog close on dive-in and smoothly adapts out over 5s -> 30s to full fog_end)
-        totalRadiance = mix(totalRadiance, vvUnderwaterFogRadiance(brTime), vvUnderwaterFogFactor(viewDist));
+        totalRadiance = mix(totalRadiance, vUwFogGlare.xyz, vvUnderwaterFogFactor(viewDist));
     } else {
-        totalRadiance = applyBedrockDistanceFog(
+        totalRadiance = applyBedrockDistanceFogFast(
             totalRadiance, viewDist, VV_FOG_FAR,
             worldDir, worldSunDir, worldMoonDir,
-            brTime, rainStrength, thunderStrength,
-            skyLight, eyeSkyLight, fogColor
+            rainStrength, skyLight, eyeSkyLight, skyP, distFogFactor
         );
     }
     float volSkyVis = (isEyeInWater == 1) ? 1.0 : clamp(max(eyeSkyLight, skyLight), 0.0, 1.0);
-    vec4 vol = sampleBedrockVolumetrics(vvVolScatterSampler, vTexCoord, -viewPos.z);
-    totalRadiance = mix(totalRadiance, totalRadiance * vol.a + vol.rgb, volSkyVis);
+    vec4 vol = vec4(0.0, 0.0, 0.0, 1.0);
+    if (volSkyVis > 0.0) {
+        vol = sampleBedrockVolumetrics(vvVolScatterSampler, vTexCoord, -viewPos.z);
+        totalRadiance = mix(totalRadiance, totalRadiance * vol.a + vol.rgb, volSkyVis);
+    }
     // colortex0.a for composite1.fsh: 2 = lit here (particles / forward geometry drawn later end up at alpha <= 1),
     // < 0 = lit here and -alpha is the sky ambient missing under water (GAP-01)
     float outAlpha = 2.0;
     if (uwAmbientMissing > 1e-6) {
-        // Distance fog and volumetrics are affine in the surface radiance: their slope attenuates the added term
-        vec3 f0 = applyBedrockDistanceFog(vec3(0.0), viewDist, VV_FOG_FAR, worldDir, worldSunDir, worldMoonDir,
-                                          brTime, rainStrength, thunderStrength, skyLight, eyeSkyLight, fogColor);
-        vec3 f1 = applyBedrockDistanceFog(vec3(1.0), viewDist, VV_FOG_FAR, worldDir, worldSunDir, worldMoonDir,
-                                          brTime, rainStrength, thunderStrength, skyLight, eyeSkyLight, fogColor);
-        float att = dot(f1 - f0, vec3(1.0 / 3.0)) * mix(1.0, vol.a, volSkyVis);
+        // Distance fog and volumetrics are affine in the surface radiance: their slope is (1 - distFogFactor) * volAtt
+        float att = (1.0 - distFogFactor) * mix(1.0, vol.a, volSkyVis);
         outAlpha = min(-uwAmbientMissing * max(att, 0.0), -1e-6);   // < 0: composite1.fsh reads max(-alpha, 0)
     }
 #else

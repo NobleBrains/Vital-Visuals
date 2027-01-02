@@ -81,17 +81,24 @@ vec3 evaluateBedrockSkyFast(
     vec3 rayleigh = rayColor * (p.rayleighStr * VV_INV_4PI * rayPhase);
 
     // Mie forward glare, Henyey-Greenstein g = 0.9 (lines 217-221)
-    // pow(max(cos, 0), w): zero away from the light. (A 1e-6 floor leaked 1e-6^w = 0.36..0.5 onto the opposite
-    // horizon at sunrise/sunset, where the glare exponent w is only 0.05..0.07.)
-    float sunGlare  = (p.sunMieStr  > 1e-5 && cosSun  > 0.0) ? clamp(pow(cosSun,  p.glareShape), 0.0, 1.0) : 0.0;
-    float moonGlare = (p.moonMieStr > 1e-5 && cosMoon > 0.0) ? clamp(pow(cosMoon, p.glareShape), 0.0, 1.0) : 0.0;
-
-    float sunDenom  = max(1.81 - sunGlare  * 1.8, 1e-4);
-    float moonDenom = max(1.81 - moonGlare * 1.8, 1e-4);
-
-    vec3 mieSun  = p.sunCol  * (p.sunIll  * p.sunMieStr  * sunGlare  * (0.0361 / (sunDenom  * sqrt(sunDenom))));
-    vec3 mieMoon = p.moonCol * (p.moonIll * p.moonMieStr * moonGlare * (0.0361 / (moonDenom * sqrt(moonDenom))));
-    vec3 mie = p.horizon * (mieBlend3 * VV_INV_4PI) * (mieSun + mieMoon);
+    // Skip Mie pow/inversesqrt work entirely when mieBlend <= 0 or the celestial body is inactive/behind
+    vec3 mie = vec3(0.0);
+    if (mieBlend > 0.0) {
+        vec3 mieSum = vec3(0.0);
+        if (p.sunMieStr > 1e-5 && p.sunIll > 0.0 && cosSun > 0.0) {
+            float sunGlare = clamp(pow(cosSun, p.glareShape), 0.0, 1.0);
+            float sunDenom = max(1.81 - sunGlare * 1.8, 1e-4);
+            float invS = inversesqrt(sunDenom);
+            mieSum += p.sunCol * (p.sunIll * p.sunMieStr * sunGlare * (0.0361 * invS * invS * invS));
+        }
+        if (p.moonMieStr > 1e-5 && p.moonIll > 0.0 && cosMoon > 0.0) {
+            float moonGlare = clamp(pow(cosMoon, p.glareShape), 0.0, 1.0);
+            float moonDenom = max(1.81 - moonGlare * 1.8, 1e-4);
+            float invM = inversesqrt(moonDenom);
+            mieSum += p.moonCol * (p.moonIll * p.moonMieStr * moonGlare * (0.0361 * invM * invM * invM));
+        }
+        mie = p.horizon * (mieBlend3 * VV_INV_4PI) * mieSum;
+    }
 
     return max(rayleigh + mie, vec3(0.0));
 }

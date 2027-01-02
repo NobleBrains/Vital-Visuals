@@ -4,13 +4,13 @@
 // Vital Visuals — coloured block light flood fill (lib/bedrock/colored_light.glsl), after the shadow pass
 // voxelized the terrain. Disabled with VV_COLORED_LIGHT 0 (shaders.properties).
 
-layout(local_size_x = 8, local_size_y = 8, local_size_z = 8) in;
-const ivec3 workGroups = ivec3(16, 8, 16);
-
 #include "/lib/config.glsl"
 #include "/lib/bedrock/colored_light.glsl"
 
 #if VV_COLORED_LIGHT == 1
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 8) in;
+const ivec3 workGroups = ivec3(16, 8, 16);
+
 layout(rgba8)   uniform readonly image3D vvVoxel;
 layout(rgba16f) uniform image3D vvLightA;
 layout(rgba16f) uniform image3D vvLightB;
@@ -54,5 +54,7 @@ void main() {
     else                       imageStore(vvLightA, p, vec4(c, 1.0));
 }
 #else
+layout(local_size_x = 1, local_size_y = 1, local_size_z = 1) in;
+const ivec3 workGroups = ivec3(0, 0, 0);
 void main() {}
 #endif

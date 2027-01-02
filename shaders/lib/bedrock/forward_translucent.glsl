@@ -38,7 +38,7 @@ vec3 shadeBedrockForwardTranslucent(vec3 albedoLin, BedrockMers m, vec3 N, vec3 
     if (skyLight > 1e-4) {
         bool useSun = vvDirectionalIsSun(brTime);
         vec3 L = normalize(useSun ? sunPosition : moonPosition);
-        vec3 lightRad = useSun ? (sunCol * sunIllum) : (moonCol * moonIllum * vvMoonDirectionalFade(brTime));
+        vec3 lightRad = useSun ? (sunCol * sunIllum * vvSunDirectionalFade(brTime)) : (moonCol * moonIllum * vvMoonDirectionalFade(brTime));
         BedrockBrdfResult brdf = evaluateBedrockDirectBrdf(
             N, V, L, albedoLin, m.metalness, roughness, m.subsurface, shadowVis, lightRad
         );
@@ -52,7 +52,11 @@ vec3 shadeBedrockForwardTranslucent(vec3 albedoLin, BedrockMers m, vec3 N, vec3 
 
     vec3 skyAmbient = vec3(0.0);
 #if defined(VV_DIM_OVERWORLD)
+#if defined(VV_HAS_UNDERWATER_MEDIA)
+    vec3 skyTint = (isEyeInWater == 1) ? vec3(0.083125, 0.49386, 0.860588) : vvSkyAmbientColor(rainStrength);
+#else
     vec3 skyTint = vvSkyAmbientColor(rainStrength);
+#endif
     float skyIntensity = vvSkyAmbientIntensity(sunIllumOrbital, moonIllumOrbital);
     float sky2 = skyLight * skyLight;
     float sky3 = sky2 * skyLight;
@@ -60,7 +64,7 @@ vec3 shadeBedrockForwardTranslucent(vec3 albedoLin, BedrockMers m, vec3 N, vec3 
     skyAmbient = skyTint * (skyIntensity * mix(sky3 * sky2, sky3, camSky));
     vec3 dimAmbient = vec3(VV_OVERWORLD_AMBIENT);
 #elif defined(VV_DIM_NETHER)
-    vec3 dimAmbient = pow(max(fogColor, vec3(0.0)), vec3(2.2)) * VV_NETHER_AMBIENT;
+    vec3 dimAmbient = vec3(VV_NETHER_AMBIENT);
 #elif defined(VV_DIM_END)
     vec3 dimAmbient = vec3(VV_END_AMBIENT);
 #else
@@ -70,14 +74,19 @@ vec3 shadeBedrockForwardTranslucent(vec3 albedoLin, BedrockMers m, vec3 N, vec3 
     vec3 totalAmbient = max(blockAmbient + skyAmbient, dimAmbient);
     vec3 indirectDiff = albedoLin * (1.0 - m.metalness) * totalAmbient;
 
-    // 3. SkyProbe IBL specular reflection (gives ice & stained glass crisp sky sheen)
+    // 3. SkyProbe IBL specular reflection (gives ice & stained glass crisp sky sheen above water; none underwater)
     vec3 indirectSpec = vec3(0.0);
 #if defined(VV_DIM_OVERWORLD)
-    indirectSpec = evaluateBedrockSkyIbl(
-        worldDir, worldNormal, worldSunDir, worldMoonDir,
-        albedoLin, m.metalness, roughness, skyLight,
-        brTime, rainStrength, thunderStrength
-    );
+#if defined(VV_HAS_UNDERWATER_MEDIA)
+    if (isEyeInWater != 1)
+#endif
+    {
+        indirectSpec = evaluateBedrockSkyIbl(
+            worldDir, worldNormal, worldSunDir, worldMoonDir,
+            albedoLin, m.metalness, roughness, skyLight,
+            brTime, rainStrength, thunderStrength
+        );
+    }
 #endif
 
     // 4. Emissive
@@ -88,14 +97,21 @@ vec3 shadeBedrockForwardTranslucent(vec3 albedoLin, BedrockMers m, vec3 N, vec3 
     vec3 specLit = directSpec + indirectSpec;
     vec3 color = bodyLit + specLit;
 
-    // 5. Distance fog so distant ice/glass blends smoothly into the horizon
-    float eyeSkyLight = clamp(float(eyeBrightnessSmooth.y) / 240.0, 0.0, 1.0);
-    color = applyBedrockDistanceFog(
-        color, length(viewPos), fogFar,
-        worldDir, worldSunDir, worldMoonDir,
-        brTime, rainStrength, thunderStrength,
-        skyLight, eyeSkyLight, fogColor
-    );
+    // 5. Distance fog (underwater transition fog when camera is submerged, else air distance fog)
+#if defined(VV_DIM_OVERWORLD) && defined(VV_HAS_UNDERWATER_MEDIA)
+    if (isEyeInWater == 1) {
+        color = mix(color, vvUnderwaterFogRadiance(brTime), vvUnderwaterFogFactor(length(viewPos)));
+    } else
+#endif
+    {
+        float eyeSkyLight = clamp(float(eyeBrightnessSmooth.y) / 240.0, 0.0, 1.0);
+        color = applyBedrockDistanceFog(
+            color, length(viewPos), fogFar,
+            worldDir, worldSunDir, worldMoonDir,
+            brTime, rainStrength, thunderStrength,
+            skyLight, eyeSkyLight, fogColor
+        );
+    }
 
     return max(color, vec3(0.0));
 }

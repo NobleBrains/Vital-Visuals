@@ -47,6 +47,9 @@ BedrockMers vvDhMaterial(int id) {
     } else if (id == DH_BLOCK_ILLUMINATED) {
         m.roughness = 1.0 - 6.0 / 15.0;
         m.emissive = 0.12;
+    } else if (id == DH_BLOCK_LAVA) {
+        m.roughness = 1.0 - 4.0 / 15.0;
+        m.emissive = 0.14;
     }
     return m;
 }

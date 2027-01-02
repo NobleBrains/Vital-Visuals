@@ -18,7 +18,7 @@
 #include "/lib/dh/albedo.glsl"
 
 uniform mat4 gbufferModelView;
-uniform sampler2D depthtex0;
+uniform sampler2D depthtex1;
 uniform mat4 gbufferModelViewInverse;
 uniform vec3 sunPosition;
 uniform vec3 moonPosition;
@@ -44,7 +44,7 @@ layout(location = 2) out vec4 outLightmap;
 void main() {
     // DH translucents are not depth-tested against vanilla geometry: behind any vanilla surface they would show
     // through walls (and DH water would overwrite that pixel's G-buffer)
-    if (length(vViewPos) < far - 16.0 || texelFetch(depthtex0, ivec2(gl_FragCoord.xy), 0).r < 1.0) {
+    if (length(vViewPos) < far - 16.0 || texelFetch(depthtex1, ivec2(gl_FragCoord.xy), 0).r < 1.0) {
         discard;
     }
     vec2 lm = clamp((vLmCoord - (0.5 / 16.0)) * (16.0 / 15.0), 0.0, 1.0);

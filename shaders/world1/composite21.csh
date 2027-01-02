@@ -5,10 +5,12 @@
 // Input: bloom pyramid 1/4 level (colortex6, Bedrock SceneResolution 540x337 at 2160x1350).
 // Every texel of that level is splatted into two luminance slices (8.8 fixed point).
 
+#include "/lib/config.glsl"
 #include "/lib/bedrock/bilateral_grid.glsl"
 
 layout(local_size_x = 16, local_size_y = 16, local_size_z = 1) in;
 
+#if VV_LOCAL_EXPOSURE == 1 && VV_LOCAL_EXPOSURE_STRENGTH > 0
 const vec2 workGroupsRender = vec2(0.25, 0.25);
 
 uniform sampler2D colortex6;
@@ -27,7 +29,7 @@ void main() {
         luma = 0.0;
     }
     float normLog = (log2(clamp(luma, VV_BG_LUM_MIN, VV_BG_LUM_MAX)) - VV_BG_LOG_MIN) / VV_BG_LOG_RANGE;
-    float zf = float(VV_BG_Z) * normLog;
+    float zf = float(VV_BG_Z - 1) * normLog;
     ivec2 cell = clamp(ivec2((vec2(pix) + 0.5) / vec2(sceneRes) * vec2(VV_BG_X, VV_BG_Y)),
                        ivec2(0), ivec2(VV_BG_X - 1, VV_BG_Y - 1));
     int z0 = clamp(int(zf), 0, VV_BG_Z - 2);
@@ -40,3 +42,7 @@ void main() {
     atomicAdd(vvBilateralGrid[off1    ], uint(w1 * 256.0));
     atomicAdd(vvBilateralGrid[off1 + 1], uint(w1 * normLog * 256.0));
 }
+#else
+const ivec3 workGroups = ivec3(0, 0, 0);
+void main() {}
+#endif

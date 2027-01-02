@@ -9,21 +9,20 @@
 #include "/lib/iris/buffers.glsl"
 #include "/lib/config.glsl"
 #include "/lib/bedrock/taa.glsl"
+#include "/lib/lod/lod_depth.glsl"
 
 uniform sampler2D colortex14;
 uniform sampler2D colortex15;
 uniform sampler2D depthtex0;
-uniform mat4 gbufferProjectionInverse;
-uniform mat4 gbufferModelViewInverse;
-uniform mat4 gbufferPreviousProjection;
-uniform mat4 gbufferPreviousModelView;
-uniform vec3 cameraPosition;
-uniform vec3 previousCameraPosition;
 uniform float viewWidth;
 uniform float viewHeight;
-uniform int frameCounter;
 
 in vec2 vTexCoord;
+flat in mat4 vReprojectMat;
+flat in mat4 vSkyReprojectMat;
+flat in mat4 vViewToPrevClip;
+flat in vec4 vJitterInvSize;
+flat in vec3 vJitterPxAlpha;
 
 /* RENDERTARGETS: 15 */
 layout(location = 0) out vec4 outHistory;
@@ -32,24 +31,32 @@ layout(location = 0) out vec4 outHistory;
 const float VV_TAA_HAND_DEPTH = 0.56;
 
 // Bedrock motion vector (UV units, unjittered): uv(current) - uv(previous frame).
-vec2 vvTaaMotion(ivec2 texel, vec2 viewSize, vec2 jitterUv) {
+vec2 vvTaaMotion(ivec2 texel, vec2 invSize, vec2 jitterUv) {
     float depth = texelFetch(depthtex0, texel, 0).r;
     if (depth < VV_TAA_HAND_DEPTH) {
         return vec2(0.0);
     }
     // The pixel saw the surface through a projection shifted by the jitter: undo it.
-    vec2 uv = (vec2(texel) + 0.5) / viewSize - jitterUv;
-    vec4 viewPos = gbufferProjectionInverse * vec4(uv * 2.0 - 1.0, depth * 2.0 - 1.0, 1.0);
-    viewPos /= viewPos.w;
-    vec3 playerPos = mat3(gbufferModelViewInverse) * viewPos.xyz + gbufferModelViewInverse[3].xyz;
+    vec2 uv = (vec2(texel) + 0.5) * invSize - jitterUv;
+    vec4 ndc = vec4(uv * 2.0 - 1.0, depth * 2.0 - 1.0, 1.0);
+    vec4 prevClip;
     if (depth >= 1.0) {
-        // Sky: direction only (infinitely far, camera translation has no parallax)
-        playerPos -= gbufferModelViewInverse[3].xyz;
-        vec4 prevClip = gbufferPreviousProjection * vec4(mat3(gbufferPreviousModelView) * playerPos, 1.0);
-        return uv - (prevClip.xy / prevClip.w * 0.5 + 0.5);
+#ifdef VV_LOD
+        vec3 lodVp;
+        if (vvLodTransViewPos(uv, 1.0, lodVp) || vvLodViewPos(uv, 1.0, lodVp)) {
+            prevClip = vViewToPrevClip * vec4(lodVp, 1.0);
+        } else {
+            prevClip = vSkyReprojectMat * ndc;
+        }
+#else
+        prevClip = vSkyReprojectMat * ndc;
+#endif
+    } else {
+        prevClip = vReprojectMat * ndc;
     }
-    vec3 prevPlayer = playerPos + (cameraPosition - previousCameraPosition);
-    vec4 prevClip = gbufferPreviousProjection * (gbufferPreviousModelView * vec4(prevPlayer, 1.0));
+    if (prevClip.w <= 1e-5) {
+        return vec2(10.0);
+    }
     return uv - (prevClip.xy / prevClip.w * 0.5 + 0.5);
 }
 
@@ -60,6 +67,7 @@ bool vvTaaFinite(vec3 c) {
 void main() {
     ivec2 pix = ivec2(gl_FragCoord.xy);
     vec2 viewSize = vec2(viewWidth, viewHeight);
+    vec2 invSize = vJitterInvSize.zw;
     ivec2 maxPix = ivec2(viewSize) - 1;
 
     vec3 cur = max(texelFetch(colortex14, pix, 0).rgb, vec3(0.0));
@@ -71,13 +79,13 @@ void main() {
     outHistory = vec4(cur, 0.0);
     return;
 #else
-    vec2 jitterPx = vvTaaJitterPixels(frameCounter);
-    vec2 jitterUv = jitterPx / viewSize;
+    vec2 jitterUv = vJitterInvSize.xy;
 
     // 3x3 neighbourhood moments + motion (centre, or longest when TAAUpscalingParameters.w != 0)
     vec3 sum = cur;
     vec3 sumSq = cur * cur;
-    vec2 motion = vvTaaMotion(pix, viewSize, jitterUv);
+    vec2 motion = vvTaaMotion(pix, invSize, jitterUv);
+    float bestLenSq = dot(motion, motion);
     for (int dx = -1; dx <= 1; dx++) {
         for (int dy = -1; dy <= 1; dy++) {
             if (dx == 0 && dy == 0) {
@@ -89,9 +97,11 @@ void main() {
                 c = vec3(0.0);
             }
             if (VV_TAA_PARAMS.w != 0.0) {
-                vec2 m = vvTaaMotion(p, viewSize, jitterUv);
-                if (dot(m, m) > dot(motion, motion)) {
+                vec2 m = vvTaaMotion(p, invSize, jitterUv);
+                float mLenSq = dot(m, m);
+                if (mLenSq > bestLenSq) {
                     motion = m;
+                    bestLenSq = mLenSq;
                 }
             }
             sum += c;
@@ -107,18 +117,19 @@ void main() {
     vec3 lo = mean - sigma * gamma;
     vec3 hi = mean + sigma * gamma;
 
-    vec2 histPos = clamp(vec2(pix) + 0.5 - motionPx, vec2(0.0), viewSize - 1.0);
-    vec3 hist = vvTaaSampleHistory(colortex15, histPos, viewSize);
-    // History validity: alpha is 1 once written; 0 after Iris (re)creates the buffer.
-    bool valid = texelFetch(colortex15, clamp(ivec2(histPos), ivec2(0), maxPix), 0).a > 0.5
-              && vvTaaFinite(hist);
+    vec2 rawHistPos = vec2(pix) + 0.5 - motionPx;
+    bool inBounds = all(greaterThanEqual(rawHistPos, vec2(0.0))) && all(lessThan(rawHistPos, viewSize));
+    vec2 histPos = clamp(rawHistPos, vec2(0.5), viewSize - 0.5);
+    vec4 histSample = vvTaaSampleHistoryAlpha(colortex15, histPos, invSize);
+    vec3 hist = histSample.rgb;
+    // History validity: alpha is 1 once written; 0 after Iris (re)creates the buffer or off-screen disocclusion.
+    bool valid = inBounds && histSample.a > 0.5 && vvTaaFinite(hist);
 
     vec3 clipped = (VV_TAA_PARAMS.z != 0.0) ? vvTaaClip(hist, cur, lo, hi)
                                             : min(hi, max(lo, hist));
 
     // Bedrock blend: sample-to-pixel-centre distance of the (jittered) input texel
-    vec2 d = -jitterPx - round(-jitterPx);
-    float alpha = valid ? max(moving, clamp(1.0 - dot(d, d), 0.05, 1.0)) * 0.1 : 1.0;
+    float alpha = valid ? max(moving, vJitterPxAlpha.z) * 0.1 : 1.0;
 
     outHistory = vec4(mix(clipped, cur, alpha), 1.0);
 #endif

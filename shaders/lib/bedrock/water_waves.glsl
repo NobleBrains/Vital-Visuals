@@ -16,34 +16,37 @@ vec3 computeBedrockWaterNormalFromTexture(
     vec3 geomViewNormal,
     float viewDist
 ) {
-    vec2 texSize = vec2(textureSize(waterTex, 0));
-    vec2 texelPos = uv * texSize;
-    vec2 invTexSize = 1.0 / texSize;
-
-    // Locate current texel inside its 16x16 sprite cell to prevent atlas-border bleeding
-    vec2 baseTexel = floor(texelPos);
-    vec2 inSprite = mod(baseTexel, 16.0);
-    vec2 fracPos = fract(texelPos);
-
-    float sx = (fracPos.x < 0.5) ? -1.0 : 1.0;
-    float sy = (fracPos.y < 0.5) ? -1.0 : 1.0;
-    if (inSprite.x <= 0.5)  sx =  1.0;
-    if (inSprite.x >= 14.5) sx = -1.0;
-    if (inSprite.y <= 0.5)  sy =  1.0;
-    if (inSprite.y >= 14.5) sy = -1.0;
-
-    vec2 cellCenter = (baseTexel + 0.5) * invTexSize;
-    float hC = dot(textureLod(waterTex, cellCenter, 0.0).rgb, vec3(0.299, 0.587, 0.114));
-    float hX = dot(textureLod(waterTex, cellCenter + vec2(sx * invTexSize.x, 0.0), 0.0).rgb, vec3(0.299, 0.587, 0.114));
-    float hY = dot(textureLod(waterTex, cellCenter + vec2(0.0, sy * invTexSize.y), 0.0).rgb, vec3(0.299, 0.587, 0.114));
-
-    float dx = (hC - hX) * sx;
-    float dy = (hC - hY) * sy;
-
     // Smooth distance fade matches Bedrock's mip-based micro-ripple attenuation;
     // gentle slope scale (0.35) keeps center sun sparkle crisp without false edge-grid glints
-    float distFade = (1.0 - smoothstep(12.0, 48.0, viewDist)) * 0.35 * (float(VV_WATER_RIPPLES) / 100.0);
-    vec3 tangentN = normalize(vec3(dx * distFade, dy * distFade, 1.0));
+    float distFade = (1.0 - smoothstep(12.0, 48.0, viewDist)) * (0.35 * float(VV_WATER_RIPPLES) / 100.0);
+    if (distFade <= 1e-5) {
+        return geomViewNormal;
+    }
 
-    return normalize(tbnView * tangentN);
+    ivec2 texSizeI = textureSize(waterTex, 0);
+    vec2 texSize = vec2(texSizeI);
+    vec2 texelPos = uv * texSize;
+
+    // Locate current texel inside its 16x16 sprite cell to prevent atlas-border bleeding
+    ivec2 baseTexel = clamp(ivec2(floor(texelPos)), ivec2(0), texSizeI - 1);
+    ivec2 inSprite = baseTexel & 15;
+    vec2 fracPos = texelPos - vec2(baseTexel);
+
+    int sx = (fracPos.x < 0.5) ? -1 : 1;
+    int sy = (fracPos.y < 0.5) ? -1 : 1;
+    if (inSprite.x <= 0)  sx =  1;
+    if (inSprite.x >= 15) sx = -1;
+    if (inSprite.y <= 0)  sy =  1;
+    if (inSprite.y >= 15) sy = -1;
+
+    ivec2 tapX = clamp(baseTexel + ivec2(sx, 0), ivec2(0), texSizeI - 1);
+    ivec2 tapY = clamp(baseTexel + ivec2(0, sy), ivec2(0), texSizeI - 1);
+    float hC = dot(texelFetch(waterTex, baseTexel, 0).rgb, vec3(0.299, 0.587, 0.114));
+    float hX = dot(texelFetch(waterTex, tapX, 0).rgb, vec3(0.299, 0.587, 0.114));
+    float hY = dot(texelFetch(waterTex, tapY, 0).rgb, vec3(0.299, 0.587, 0.114));
+
+    float dx = (hC - hX) * float(sx);
+    float dy = (hC - hY) * float(sy);
+
+    return normalize(tbnView[0] * (dx * distFade) + tbnView[1] * (dy * distFade) + tbnView[2]);
 }

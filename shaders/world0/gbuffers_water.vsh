@@ -16,7 +16,6 @@ out vec3 vTangent;
 out float vTangentSign;
 out vec3 vViewPos;
 out vec3 vWorldPos;
-out float vIsWater;
 flat out float vBlockId;   // material fallback without a PBR pack (lib/iris/emissive_fallback.glsl)
 
 void main() {
@@ -25,7 +24,8 @@ void main() {
     vvTaaJitter(gl_Position);
 
     vTexCoord = (gl_TextureMatrix[0] * gl_MultiTexCoord0).xy;
-    vLmCoord = (gl_TextureMatrix[1] * gl_MultiTexCoord1).xy;
+    vec2 rawLm = (gl_TextureMatrix[1] * gl_MultiTexCoord1).xy;
+    vLmCoord = clamp((rawLm - (0.5 / 16.0)) * (16.0 / 15.0), 0.0, 1.0);
     vColor = gl_Color;
     vNormal = normalize(gl_NormalMatrix * gl_Normal);
     vec3 rawT = gl_NormalMatrix * at_tangent.xyz;
@@ -40,6 +40,5 @@ void main() {
 
     vec3 playerPos = (gbufferModelViewInverse * viewPos).xyz;
     vWorldPos = playerPos + cameraPosition;
-    vIsWater = (abs(mc_Entity.x - 10008.0) < 0.5) ? 1.0 : 0.0;
     vBlockId = mc_Entity.x;
 }

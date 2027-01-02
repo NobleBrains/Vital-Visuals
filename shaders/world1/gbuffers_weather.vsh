@@ -1,6 +1,11 @@
-#version 330 compatibility
+#version 430 compatibility
 #define VV_DIM_END
 #include "/lib/iris/taa_jitter.glsl"
+#include "/lib/data/bedrock_lighting.glsl"
+#include "/lib/bedrock/atmosphere.glsl"
+#include "/lib/bedrock/ambient.glsl"
+#include "/lib/bedrock/biome_medium.glsl"
+#include "/lib/bedrock/sky_ambient.glsl"
 
 // Rain/snow column de-aliasing.
 // Vanilla (net.minecraft.client.renderer.WeatherEffectRenderer#prepareInstances) draws one vertical
@@ -14,11 +19,27 @@
 uniform mat4 gbufferModelView;
 uniform mat4 gbufferModelViewInverse;
 uniform vec3 cameraPosition;
+uniform vec3 sunPosition;
+uniform vec3 moonPosition;
+uniform float sunAngle;
+uniform float rainStrength;
+uniform float thunderStrength;
 
 out vec2 vTexCoord;
 out vec2 vLmCoord;
 out vec4 vColor;
-out vec3 vViewPos;
+out vec3 vWorldVec;
+flat out vec4 vWeatherSun;     // (worldSunDir.xyz, brTime)
+flat out vec4 vWeatherMoon;    // (worldMoonDir.xyz, eyeSkyLight)
+flat out vec4 vWeatherSky;     // (skyTint * skyIntensity, cameraSkyLight)
+#if defined(VV_DIM_OVERWORLD)
+flat out vec4 vSkySun;
+flat out vec4 vSkyMoon;
+flat out vec4 vSkyZenith;
+flat out vec4 vSkyHorizon;
+flat out vec4 vSkyStops;
+flat out vec4 vSkyMisc;        // (moonMieStr, glareShape, 0, 0)
+#endif
 
 const float VV_WEATHER_JITTER = 0.35; // max lateral column offset in blocks (columns stay inside their block)
 
@@ -29,9 +50,10 @@ vec2 vvWeatherHash(vec2 p) {
 }
 
 vec3 vvDeAliasWeather(vec3 playerPos) {
-    vec2 camXZ = cameraPosition.xz;
-    vec2 camBlockCentre = floor(camXZ) + 0.5;
-    vec2 w = playerPos.xz + camXZ;                 // vertex in world XZ
+    vec2 camFloor = floor(cameraPosition.xz);
+    vec2 camFrac = cameraPosition.xz - camFloor;
+    vec2 camBlockCentre = vec2(0.5);
+    vec2 w = playerPos.xz + camFrac;                // vertex relative to camFloor (keeps float32 precision at |x|,|z| > 100k)
     vec2 base = floor(w - 0.5) + 0.5;               // the 4 block centres around the vertex
     for (int i = 0; i < 4; i++) {
         vec2 c = base + vec2(float(i & 1), float(i >> 1));
@@ -46,12 +68,12 @@ vec3 vvDeAliasWeather(vec3 playerPos) {
             continue;                                // d is not parallel to the vanilla quad
         }
         float side = sign(dot(d, h0));
-        vec2 cNew = c + (vvWeatherHash(floor(c) + 0.5 * vec2(17.0, 31.0)) * 2.0 - 1.0) * VV_WEATHER_JITTER;
-        vec2 toCam = cNew - camXZ;
+        vec2 cNew = c + (vvWeatherHash(mod(camFloor + floor(c), 4096.0) + 0.5 * vec2(17.0, 31.0)) * 2.0 - 1.0) * VV_WEATHER_JITTER;
+        vec2 toCam = cNew - camFrac;
         float lenCam = max(length(toCam), 1e-3);
         vec2 hNew = 0.5 * vec2(-toCam.y, toCam.x) / lenCam;
         vec2 wNew = cNew + side * hNew;
-        return vec3(wNew.x - camXZ.x, playerPos.y, wNew.y - camXZ.y);
+        return vec3(wNew.x - camFrac.x, playerPos.y, wNew.y - camFrac.y);
     }
     return playerPos;
 }
@@ -65,7 +87,29 @@ void main() {
     gl_Position = gl_ProjectionMatrix * viewPos;
     vvTaaJitter(gl_Position);
     vTexCoord = (gl_TextureMatrix[0] * gl_MultiTexCoord0).xy;
-    vLmCoord = (gl_TextureMatrix[1] * gl_MultiTexCoord1).xy;
+    vec2 rawLm = (gl_TextureMatrix[1] * gl_MultiTexCoord1).xy;
+    vLmCoord = clamp((rawLm - (0.5 / 16.0)) * (16.0 / 15.0), 0.0, 1.0);
     vColor = gl_Color;
-    vViewPos = viewPos.xyz;
+    vWorldVec = mat3(gbufferModelViewInverse) * viewPos.xyz;
+
+    float brTime = fract(sunAngle - 0.25);
+    float sunIllumOrbital  = vvSunIlluminance(brTime);
+    float moonIllumOrbital = vvMoonIlluminance(brTime);
+    vec3 worldSunDir  = normalize(mat3(gbufferModelViewInverse) * normalize(sunPosition));
+    vec3 worldMoonDir = normalize(mat3(gbufferModelViewInverse) * normalize(moonPosition));
+    float eyeSkyLight = clamp(float(eyeBrightnessSmooth.y) / 240.0, 0.0, 1.0);
+
+    vWeatherSun  = vec4(worldSunDir, brTime);
+    vWeatherMoon = vec4(worldMoonDir, eyeSkyLight);
+    vWeatherSky  = vec4(vvSkyAmbientColor(rainStrength) * vvSkyAmbientIntensity(sunIllumOrbital, moonIllumOrbital),
+                        VV_CAMERA_SKY_LIGHT);
+#if defined(VV_DIM_OVERWORLD)
+    BedrockSkyParams skyP = buildBedrockSkyParams(brTime, rainStrength, thunderStrength);
+    vSkySun     = vec4(skyP.sunCol, skyP.sunIll);
+    vSkyMoon    = vec4(skyP.moonCol, skyP.moonIll);
+    vSkyZenith  = vec4(skyP.zenith, skyP.rayleighStr);
+    vSkyHorizon = vec4(skyP.horizon, skyP.sunMieStr);
+    vSkyStops   = vec4(skyP.fogMin, skyP.fogStart, skyP.fogMieStart, skyP.fogMax);
+    vSkyMisc    = vec4(skyP.moonMieStr, skyP.glareShape, 0.0, 0.0);
+#endif
 }

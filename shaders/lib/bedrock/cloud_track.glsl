@@ -19,9 +19,15 @@ const float VV_CLOUD_BLOCKS_PER_TICK = 0.03;
 const float VV_CLOUD_DEFAULT_BOTTOM  = 192.33;   // overworld cloud_height
 const float VV_CLOUD_THICKNESS  = 4.0;
 
-layout(std430, binding = 4) buffer VitalCloudTrack {
+#ifdef VV_CLOUD_TRACK_WRITE
+#define VV_CLOUD_TRACK_QUAL coherent
+#else
+#define VV_CLOUD_TRACK_QUAL readonly
+#endif
+layout(std430, binding = 4) VV_CLOUD_TRACK_QUAL buffer VitalCloudTrack {
     vec4 vvCloudState;     // x = drift O in blocks [0, period), y = cloud base Y, z = period, w = 0 unknown / 1 phase known / 2 locked
     vec4 vvCloudMeasure;   // x = phase (O mod 12) from the vertices, y = base Y, z = 1 if written since the last resolve
+    vec4 vvCloudColor;     // rgb = vanilla vertex colour of the cloud bottom faces (darkens at night / in rain), a = 1 once written
     uint vvCloudVotes;     // sampled cloud fragments of the last frame
     uint vvCloudMiss[256]; // per candidate K: sampled fragments whose cell would be empty
 };

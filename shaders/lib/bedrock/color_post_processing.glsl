@@ -51,7 +51,7 @@ BedrockColorGradingParams defaultBedrockColorGrading() {
 }
 
 // Lines 90-107 of Fragment_b72bb1a669.glsl
-vec3 applyBedrockColorTemperature(vec3 color, float kelvin, int mode) {
+mat3 bedrockColorTemperatureMatrix(float kelvin, int mode) {
     // Note: Bedrock shader uses transpose(mat3(row0, row1, row2)) in GLSL column-major layout
     const mat3 XYZ_TO_CAT02 = transpose(mat3(
         vec3( 0.7328,  0.4296, -0.1624),
@@ -93,7 +93,11 @@ vec3 applyBedrockColorTemperature(vec3 color, float kelvin, int mode) {
         vec3(0.0, ratio.y, 0.0),
         vec3(0.0, 0.0, ratio.z)
     );
-    return (CONE_TO_RGB * (diag * RGB_TO_CONE)) * color;
+    return CONE_TO_RGB * (diag * RGB_TO_CONE);
+}
+
+vec3 applyBedrockColorTemperature(vec3 color, float kelvin, int mode) {
+    return bedrockColorTemperatureMatrix(kelvin, mode) * color;
 }
 
 // Lines 879-885 of Fragment_b72bb1a669.glsl (case 5: Generic tonemapper)
@@ -103,14 +107,20 @@ vec3 applyBedrockGenericTonemap(vec3 c) {
     if (peak <= 1e-6) {
         return vec3(0.0);
     }
-    float peakPow = pow(peak, VV_GENERIC_TONEMAP_PARAMS.x);
-    float mappedPeak = peakPow / (VV_GENERIC_TONEMAP_PARAMS.y * peakPow + VV_GENERIC_TONEMAP_PARAMS.z);
-    vec3 chroma = max(c / peak, vec3(0.0));
-    float desat = pow(clamp(mappedPeak, 0.0, 1.0), VV_GENERIC_TONEMAP_PARAMS.w);
-    vec3 mapped = pow(
-        mix(pow(chroma, vec3(1.0 / VV_GENERIC_TONEMAP_CROSSTALK_SAT)), vec3(1.0), vec3(desat)),
-        vec3(VV_GENERIC_TONEMAP_CROSSTALK_SAT)
-    ) * mappedPeak;
+    // VV_GENERIC_TONEMAP_PARAMS.x == 1.0 -> pow(peak, 1.0) == peak
+    float mappedPeak = peak / (VV_GENERIC_TONEMAP_PARAMS.y * peak + VV_GENERIC_TONEMAP_PARAMS.z);
+    vec3 chroma = max(c * (1.0 / peak), vec3(0.0));
+    // VV_GENERIC_TONEMAP_PARAMS.w == 25.0 -> d^25 via 5 multiplies instead of pow()
+    float d = clamp(mappedPeak, 0.0, 1.0);
+    float d2 = d * d;
+    float d4 = d2 * d2;
+    float d8 = d4 * d4;
+    float desat = (d8 * d8) * d8 * d;
+    // VV_GENERIC_TONEMAP_CROSSTALK_SAT == 8.0 -> x^(1/8) via 3x sqrt and x^8 via 3 multiplies
+    vec3 m = mix(sqrt(sqrt(sqrt(chroma))), vec3(1.0), vec3(desat));
+    vec3 m2 = m * m;
+    vec3 m4 = m2 * m2;
+    vec3 mapped = (m4 * m4) * mappedPeak;
     return max(mapped, vec3(0.0));
 }
 
@@ -148,6 +158,26 @@ vec3 applyBedrockTonemap(vec3 c, float exposure) {
     // case 5: Generic (Bedrock default)
     return applyBedrockGenericTonemap(c);
 #endif
+}
+
+// Fast-path overload using screen-constant grading values precomputed in final.vsh
+// colorTempMatScaled = colorTempMat / pivot, so pivot * exposure cancels to (0.18 * keyValue).
+vec3 bedrockColorPostProcessPrecomputed(
+    vec3 hdrLinear,
+    mat3 colorTempMatScaled,
+    float exposure,
+    float keyScale,
+    float contrast,
+    float saturation,
+    float invGamma
+) {
+    vec3 c = max(colorTempMatScaled * hdrLinear, vec3(0.0));
+    c = pow(c, vec3(contrast));
+    float luma = dot(c, VV_LUMA_WEIGHTS);
+    c = max(mix(vec3(luma), c, saturation), vec3(0.0));
+    vec3 mapped = applyBedrockTonemap(c * keyScale, exposure);
+    vec3 display = pow(max(mapped, vec3(0.0)), vec3(invGamma));
+    return clamp(display, 0.0, 1.0);
 }
 
 // Full ColorPostProcessing pass (linear HDR -> display-encoded [0, 1])

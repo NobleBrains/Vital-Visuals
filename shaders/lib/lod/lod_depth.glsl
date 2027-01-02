@@ -62,7 +62,7 @@ bool vvLodTransViewPos(vec2 uv, float vanillaDepth, out vec3 viewPos) {
 bool vvLodWaterCrackFill(vec2 uv, out vec3 viewPos, out vec2 srcUv) {
     viewPos = vec3(0.0);
     srcUv = uv;
-#ifdef VV_LOD
+#if defined(VOXY)
     vec2 px = 1.0 / vec2(textureSize(VV_LOD_TRANS_DEPTH, 0));
     vec2 up = vec2(-1.0), dn = vec2(-1.0);
     for (int i = 1; i <= 2; i++) {
